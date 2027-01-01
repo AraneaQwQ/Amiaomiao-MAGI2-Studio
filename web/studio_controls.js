@@ -20,13 +20,14 @@ function button(parent,label,fn,cls=""){
 const attentionGroups = [
  ["常用", ["Mamad Attention","SageAttention","Flash H8"]],
  ["画质对照", ["Default"]],
- ["稀疏加速", ["Sol Sparse","Spark","Similar"]]
+ ["稀疏加速", ["Sol Sparse","Spark","Similar","Sage + SOL"]]
 ];
 const attentionHelp = {
  "Mamad Attention":"新建采样器默认使用 INT8 注意力，不支持时会尝试 Flash H8。",
  "SageAttention":"S1 和 S2 示例使用此算法，可作为切换前的对照。",
  "Flash H8":"适合希望减少注意力计算临时显存占用时使用。",
  "Default":"调用模型原始注意力实现，适合固定种子做画质对照。",
+ "Sage + SOL":"实验 · 首尾 Sage，中间 SOL。仅单条 Exact、原生 UniPC 或标准 Euler，关闭 LoRA 和渐进分辨率。短序列退回 Sage。",
  "Sol Sparse":"采用稀疏注意力，建议用长镜头对比运动细节与耗时。",
  "Spark":"前 20% 步数使用预热算法，之后按保留比例计算，比例越高计算量通常越大。",
  "Similar":"前半程使用完整注意力，后半程按保留比例近似计算。"
@@ -53,16 +54,34 @@ function group(p,title,sub=""){
 function fold(p,label){
  const det=el(p,"details","mxFold");el(det,"summary","",label);return det
 }
+function syncCheckpoint(node){
+ if(!node || !(node.type==="AmiaomiaoStudioSampler" ||
+    (node.type==="MAGI2Sampler" && node.properties?.studio30)))return false;
+ const key="save_resume_checkpoint",w=widget(node,key),mode=v(node,"attention_backend");
+ if(!w || !mode || node.inputs?.some(i=>i.link!=null && [key,"attention_backend"].includes(i.name)))return false;
+ const props=node.properties??={};
+ if(mode==="Sage + SOL"){
+  if(typeof props.amBeforeHybridResume!=="boolean")props.amBeforeHybridResume=!!w.value;
+  if(w.value!==false)w.value=false;
+  return true
+ }
+ if(typeof props.amBeforeHybridResume==="boolean"){
+  w.value=props.amBeforeHybridResume;
+  delete props.amBeforeHybridResume
+ }
+ return false
+}
 function bindings({n,check,refresh,select,numeric},peer,lockRate){
  function put(role,k,x){
   const node=peer(role),w=widget(node,k);
   if(!w||blocked(role,k))return;
   n.graph.beforeChange();w.value=x;w.callback?.(x,app.canvas,node);
+  if(k==="attention_backend")syncCheckpoint(node);
   n.graph.afterChange();n.graph.change();node.setDirtyCanvas(true,true);refresh()
  }
  function blocked(role,k){
   const node=peer(role);
-  return !widget(node,k)||node.inputs?.some(i=>i.name===k&&i.link!=null)||(role==="refiner"&&!lockRate())
+  return (k==="save_resume_checkpoint"&&syncCheckpoint(node))||!widget(node,k)||node.inputs?.some(i=>i.name===k&&i.link!=null)||(role==="refiner"&&!lockRate())
  }
  function combo(parent,role,k,label,names={}){
   const row=el(parent,"div","mxField");el(row,"span","",label);
@@ -114,7 +133,10 @@ function sampling(ctx,peer,split){
  numberRow(keep,"sampler","spark_keep_percent","保留比例 %",5);
  ctx.check.push(()=>{
   const mode=read("attention_backend");
-  text(help,attentionHelp[mode]||"使用当前插件提供的注意力实现。");
+  const paused=syncCheckpoint(peer("sampler"));
+  text(help,(attentionHelp[mode]||"使用当前插件提供的注意力实现。")+
+   (paused?" 已自动关闭续跑检查点，中断后需重跑。切换算法后恢复原设置。":
+    mode==="Sage + SOL"?" 外接参数请手动关闭续跑检查点。":""));
   warm.hidden=mode!=="Spark";
   keep.hidden=mode!=="Spark"&&mode!=="Similar";
  });
@@ -129,6 +151,7 @@ function sampling(ctx,peer,split){
  numberRow(extra,"sampler","preview_step","首次预览步数 · 0 关闭");
  switchRow(extra,"save_resume_checkpoint","保存续跑检查点");
  switchRow(extra,"live_metrics","实时指标");
+ switchRow(extra,"film_preview","逐步快速预览");
  switchRow(extra,"show_simulations","性能模拟");
  const metrics=group(box,"资源预估","单条原片 · 不含精修");
  const nums=el(metrics,"div","mxResult");
@@ -174,7 +197,7 @@ function buildSampler(ctx){
   }
   return null
  };
- hide("steps","sampler_name","scheduler","speed_mode","live_metrics","top_k","video_shift","audio_shift","attention_backend","spark_keep_percent","preview_step","save_resume_checkpoint","spark_warmup","grow","show_simulations");
+ hide("steps","sampler_name","scheduler","speed_mode","live_metrics","top_k","video_shift","audio_shift","attention_backend","spark_keep_percent","preview_step","save_resume_checkpoint","spark_warmup","grow","show_simulations","film_preview");
  Object.assign(box.style,{maxHeight:"680px",overflowY:"auto",overscrollBehavior:"contain"});
  const controls=sampling(ctx,peer,true);
  check.push(()=>{
@@ -523,17 +546,17 @@ function build(ctx){
 app.registerExtension({name:"Amiaomiao.Studio.Controls",setup(){
  const original=app.graphToPrompt;
  app.graphToPrompt=async function(...args){
-  for(const node of app.graph?._nodes||[])if(node.studioSyncAspect)await node.studioSyncAspect();
+  for(const node of app.graph?._nodes||[]){syncCheckpoint(node);if(node.studioSyncAspect)await node.studioSyncAspect()}
   return original.apply(this,args)
  }
-},beforeRegisterNodeDef(cls,data){
+},loadedGraphNode(node){syncCheckpoint(node)},beforeRegisterNodeDef(cls,data){
  const canvas=["AmiaomiaoStudioCanvas","AmiaomiaoStudioFrame"].includes(data.name);
  if(!canvas&&!["MAGI2Sampler","AmiaomiaoStudioSampler"].includes(data.name))return;
  const p=cls.prototype,old=p.onNodeCreated;
  p.onNodeCreated=function(...args){
   const r=old?.apply(this,args);
   const mount=()=>{
-   if(canvas)lockStudioBatch(this);
+   if(canvas)lockStudioBatch(this);else syncCheckpoint(this);
    if(this.studioControl||(!canvas&&data.name!=="AmiaomiaoStudioSampler"&&!this.properties?.studio30))return;
    this.studioControl=view(this,"studio_controls",canvas?build:buildSampler)
   };

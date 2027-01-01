@@ -73,3 +73,10 @@ def drop(all_but: str | None = None) -> None:
         del _packs[key]
     for key in [k for k in _ep_state if k != all_but]:
         del _ep_state[key]
+
+
+def release_ep() -> int:
+    """Discard retained EntroPack references only, without changing the user preference."""
+    before = held()
+    _ep_state.clear()
+    return before - held()

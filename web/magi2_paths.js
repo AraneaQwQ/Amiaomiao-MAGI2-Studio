@@ -10,6 +10,7 @@ const PATHS = new Set([
 ]);
 
 function tidy(node) {
+  if ((node.comfyClass || node.type) === "MAGI2LoadModel") return;
   for (const w of node.widgets || []) {
     if (!PATHS.has(w.name)) continue;
     const unused = ["", "Auto"].includes(String(w.value ?? "").trim());

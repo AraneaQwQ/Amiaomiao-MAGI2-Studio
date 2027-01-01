@@ -120,7 +120,7 @@ function shareText(data) {
   if (speed.disk_gb_s) lines.push(`读取速度 ${speed.disk_gb_s} GB/s，显卡 ${speed.card_tflops ?? "?"} TFLOPS`);
   const epCompute = rec.quant_key?.startsWith("entropack") && rec.entropack_compute ? `, 专家计算 ${zh(rec.entropack_compute)}` : "";
   lines.push("", "当前设置", ...settingsText(), "", "建议配置",
-    `模型 · ${zh(rec.quant_label)}，内存自动分配，显存预设 ${zh(rec.vram_preset)}${epCompute}`,
+    `模型 · ${zh(rec.quant_label)}，保留当前内存上限，显存预设 ${zh(rec.vram_preset)}${epCompute}`,
     `采样 · ${rec.steps} 步${rec.use_dmd2_lora ? "（启用 DMD2 LoRA，关闭时 8 步）" : "（无需 LoRA）"}，注意力 ${zh(rec.attention_backend)}`,
     `解码分块 · ${rec.tile_size}`);
   if (est) {
@@ -159,7 +159,7 @@ function loaderName() {
   return value("model_path_override") ? "<override>" : value("model") || "";
 }
 function applyMemory(n, rec) {
-  const changes = {ram_gb: 0, vram_preset: rec.vram_preset};
+  const changes = {vram_preset: rec.vram_preset};
   if (rec.vram_preset === "Manual") changes.vram_cache_gb = rec.vram_cache_gb;
   for (const [key, value] of Object.entries(changes)) {
     const w = n.widgets.find(x => x.name === key);
@@ -196,12 +196,12 @@ app.registerExtension({
         </div>
         <div class="m2a-hw" data-role="hw">正在检测显卡、内存、磁盘和模型…</div>
         <div class="m2a-time" data-role="time" style="display:none"></div>
-        <div style="margin:5px 0;font-weight:600">建议配置 · 仅应用内存与显存</div>
+        <div style="margin:5px 0;font-weight:600">建议配置 · 只应用显存建议</div>
         <div class="m2a-grid" data-role="grid"></div>
         <div class="m2a-cmd" data-role="cmd"></div>
         <div class="m2a-warn" data-role="warn" style="display:none"></div>
         <div class="m2a-actions">
-          <button class="m2a-btn" data-role="apply" type="button">应用内存与显存</button>
+          <button class="m2a-btn" data-role="apply" type="button">应用显存建议</button>
           <button class="m2a-btn sec" data-role="copy" type="button" title="复制当前参数和推荐配置">${COPY_ICON}复制</button>
           <button class="m2a-btn sec" data-role="refresh" type="button">刷新</button>
         </div>
@@ -278,7 +278,7 @@ app.registerExtension({
         }
 
         const kvs = [
-          ["ram_gb", `自动 · 预估 ${rec.ram_gb ?? 0} GB`],
+          ["ram_gb", `自动参考值 ${rec.ram_gb ?? 0} GiB · 保留当前上限`],
           ["vram_preset", rec.vram_preset === "Manual" ? `手动（${rec.vram_cache_gb} GB）` : rec.vram_preset],
           ["attention", rec.attention_backend || "Mamad Attention"],
           ["tile_size", (rec.tile_size ?? -1) < 0 ? "自动" : String(rec.tile_size)],
@@ -363,7 +363,7 @@ app.registerExtension({
         const n = activeLoader();
         if (!n || !latestRec || apply.disabled || simulated() || requestedModel !== loaderName()) return;
         elStatus.textContent = applyMemory(n, latestRec)
-          ? "已应用内存与显存策略，采样与精度保持不变" : "存在外部接线或不兼容的控件，未修改";
+          ? "已应用显存建议，内存上限、精度和采样保持不变" : "存在外部接线或不兼容的控件，未修改";
       });
       root.querySelector('[data-role="refresh"]').addEventListener("click", fetchAdvice);
       root.querySelector('[data-role="copy"]').addEventListener("click", async () => {

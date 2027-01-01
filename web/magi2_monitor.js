@@ -1,3 +1,4 @@
+import { diagnostics } from "./p1.js";
 import {advice} from "./studio_zh.js";
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
@@ -107,6 +108,9 @@ function createPanel(node) {
     badge.style.cssText = `color:${C.cyan};font-size:10px;letter-spacing:0.06em;font-weight:600;font-variant-numeric:tabular-nums`;
     badge.textContent = "采样计划";
     head.append(title, badge);
+    const perf = node.comfyClass === "MAGI2CreateExpertsProfile" ? null : diagnostics(api,node,head);
+    if (perf) title.textContent = "MAGI-2";
+
 
     const track = document.createElement("div");
     track.style.cssText = `height:3px;background:${C.track};border-radius:2px;margin:7px 0 8px;overflow:hidden`;
@@ -170,7 +174,7 @@ function createPanel(node) {
             state.phase === "done" ? `耗时 ${fmtSec(state.elapsed_s)}` : `耗时 ${fmtSec(state.elapsed_s)}，${etaText()}`,
         ];
         if (d.has_breakdown !== false) {
-            lines.push(`读盘 ${(Number(d.ssd_mb_s || 0) / 1000).toFixed(1)} GB/s，显卡等待占比 ${waitedPct(latest)}% | 专家来源 · 显存 ${latest.vram_hits || 0}，内存 ${latest.ram_hits || 0}，磁盘 ${latest.ssd_reads || 0}`);
+            lines.push(`读盘 ${(Number(d.ssd_mb_s || 0) / 1000).toFixed(1)} GB/s，CPU 取数耗时占比 ${waitedPct(latest)}% | 专家来源 · 显存 ${latest.vram_hits || 0}，内存 ${latest.ram_hits || 0}，磁盘 ${latest.ssd_reads || 0}`);
         }
         if ((d.sims || []).length > 1) {
             lines.push("预估结果");
@@ -299,7 +303,7 @@ function createPanel(node) {
         if (data.has_breakdown === false) {
             simMeta.textContent = `${(latest.total_ms / 1000 || 0).toFixed(0)} 秒/步 · 可用内存 ${data.ram_avail_gb || 0}G`;
         } else {
-            simMeta.textContent = `${data.target_bpp}b · 磁盘 ${(Number(data.ssd_mb_s || 0) / 1000).toFixed(1)} GB/s · 等待占比 ${waitedPct(latest)}%`;
+            simMeta.textContent = `${data.target_bpp}b · 磁盘 ${(Number(data.ssd_mb_s || 0) / 1000).toFixed(1)} GB/s · CPU 取数占比 ${waitedPct(latest)}%`;
         }
 
         // Left half: live layer latency sparkline; right half: crisp simulation line chart
@@ -325,7 +329,7 @@ function createPanel(node) {
             ctx.strokeStyle = C.cyan;
             ctx.lineWidth = 2;
             ctx.stroke();
-            simSubL.textContent = `第 ${(data.layer_idx || 0) + 1} 层 · ${vals[vals.length - 1].toFixed(0)} ms` + (data.has_breakdown !== false ? "（阴影为读盘等待）" : "");
+            simSubL.textContent = `第 ${(data.layer_idx || 0) + 1} 层 · ${vals[vals.length - 1].toFixed(0)} ms` + (data.has_breakdown !== false ? "（阴影为 CPU 取数等待）" : "");
         }
 
         const labelMap = {
@@ -392,7 +396,7 @@ function createPanel(node) {
         } else {
             const tot = Math.max(1, latest.total_ms || 1);
             const segs = [
-                ["等待读盘", latest.ssd_ms || 0, C.coral],
+                ["CPU 取数", latest.ssd_ms || 0, C.coral],
                 ["其余耗时", Math.max(0, tot - (latest.ssd_ms || 0)), "#334155"],
             ];
             simBar.innerHTML = segs
@@ -433,6 +437,20 @@ function createPanel(node) {
 
     const profileChart = createProfileChart();
     host.append(head, track, headline, subnote, canvas, foot, filmBox, simBox, profileChart.host);
+    const chart = document.createElement("button");
+    let expanded = !perf;
+    function layout() {
+        canvas.style.display = expanded ? "block" : "none";
+        foot.style.display = expanded ? "flex" : "none";
+        chart.textContent = expanded ? "收起" : "调度图";
+    }
+    if (perf) {
+        chart.type = "button";
+        chart.style.cssText = "border:0;background:transparent;color:#a9bad8;cursor:pointer;font:12px system-ui;padding:3px";
+        chart.addEventListener("pointerdown", e => e.stopPropagation());
+        head.insertBefore(chart, badge);
+        layout();
+    }
 
     let guess = null;
     let asked = "";
@@ -479,7 +497,7 @@ function createPanel(node) {
             badge.style.color = C.cyan;
             badge.textContent = `第 ${state.step}/${steps} 步 · ${state.layer}/40 层`;
             headline.textContent = `去噪 ${state.step}/${steps} 步 · 第 ${state.layer}/40 层`;
-            subnote.textContent = `${state.run ? `${state.run} · ` : ""}${plan.speedMode} · 已用 ${fmtSec(state.elapsed_s)} · ${etaText()}`;
+            subnote.textContent = perf ? perf.caption() : `${state.run ? `${state.run} · ` : ""}${plan.speedMode} · 已用 ${fmtSec(state.elapsed_s)} · ${etaText()}`;
         } else if (state.phase === "start") {
             badge.style.color = C.sky;
             badge.textContent = "准备中";
@@ -498,6 +516,7 @@ function createPanel(node) {
             subnote.textContent = `${plan.modelName || "MAGI-2"} · ${plan.speedMode} · ~${(vTok / 1000).toFixed(1)}k 视频 + ${aLat} 音频 Token`;
         }
 
+        if (!expanded) return;
         const W = Math.max(280, canvas.clientWidth);
         const H = 166;
         const dpr = Math.max(2, window.devicePixelRatio || 1);
@@ -652,7 +671,26 @@ function createPanel(node) {
     };
 
     return {
-        host,
+        host, perf,
+        baseHeight: () => expanded ? PANEL_HEIGHT : 104,
+        mode(metrics, filmEnabled) {
+            for (const item of [head, track, headline, subnote]) item.hidden = !metrics;
+            head.style.display = metrics ? "flex" : "none";
+            if (metrics) layout();
+            else canvas.style.display = foot.style.display = "none";
+            if (!filmEnabled) {
+                filmBox.style.display = "none";
+                film.removeAttribute("src");
+            }
+        },
+        bindChart(sync) {
+            chart.onclick = () => {
+                expanded = !expanded;
+                layout();
+                sync();
+                wake();
+            };
+        },
         wake,
         show(v) {
             visible = Boolean(v);
@@ -679,6 +717,7 @@ function createPanel(node) {
         },
         receive(detail) {
             let resized = false;
+            if (detail.p1) { wake(); return false; }
             if (detail.profile) return profileChart.receive(detail.profile);
             if (detail.film) {
                 if (filmBox.style.display === "none") resized = true;
@@ -736,43 +775,51 @@ app.registerExtension({
             const roomy = data.name === "MAGI2CreateExpertsProfile";  // long text fields: leave them room to read
 
             const panel = createPanel(this);
-            const height = () => (toggle.value ? PANEL_HEIGHT + panel.filmHeight() + panel.simHeight() + panel.profileHeight() : 0);
+            const filmToggle = this.widgets?.find(w => w.name === "film_preview");
+            const visible = () => toggle.value || (filmToggle?.value && panel.filmHeight() > 0);
+            const height = () => toggle.value ? panel.baseHeight() + panel.filmHeight() + panel.simHeight() + panel.profileHeight() : filmToggle?.value && panel.filmHeight() ? panel.filmHeight() + 20 : 0;
             const domWidget = this.addDOMWidget("magi2_monitor", "div", panel.host, {
                 serialize: false,
                 hideOnZoom: false,
                 getMinHeight: height,
                 getMaxHeight: height,
             });
-            domWidget.computeSize = () => (toggle.value ? [380, height()] : [0, -4]);
+            domWidget.computeSize = () => (visible() ? [380, height()] : [0, -4]);
 
             const sync = () => {
-                panel.show(Boolean(toggle.value));
+                panel.mode(Boolean(toggle.value), !filmToggle || filmToggle.value);
+                panel.show(Boolean(visible()));
                 panel.showSim(Boolean(toggle.value && simToggle?.value));
-                domWidget.hidden = !toggle.value;
+                domWidget.hidden = !visible();
                 const size = this.computeSize();
                 this.setSize([Math.max(this.size?.[0] || 0, size[0], toggle.value ? 390 : 0), roomy ? Math.max(this.size?.[1] || 0, size[1] + 260) : size[1]]);
                 this.setDirtyCanvas?.(true, true);
             };
 
+            panel.bindChart(sync);
             for (const w of this.widgets) {
                 const prev = w.callback;
                 w.callback = function (...args) {
                     const v = prev ? prev.apply(this, args) : undefined;
-                    queueMicrotask(w.name === "live_metrics" || w.name === "show_simulations" ? sync : panel.wake);
+                    queueMicrotask(["live_metrics","film_preview","show_simulations"].includes(w.name) ? sync : panel.wake);
                     return v;
                 };
             }
 
             const receive = ({ detail }) => {
-                if (toggle.value && String(detail?.node) === String(this.id)) {
+                if ((detail?.film ? (filmToggle?.value ?? toggle.value) : toggle.value) && String(detail?.node) === String(this.id)) {
                     if (panel.receive(detail)) sync();
                 }
             };
-            const stopped = () => panel.reset();
+            const stopped = ({detail}) => {
+                if (!panel.perf || panel.perf.owns(detail)) panel.reset();
+            };
             const events = [
-                ["magi2-live-monitor", receive],
-                ["execution_interrupted", stopped],
                 ["execution_error", stopped],
+                ["execution_interrupted", stopped],
+                ...(panel.perf?.events || []),
+                ["magi2-live-monitor", receive],
+
             ];
 
             const origAdded = this.onAdded;
@@ -788,6 +835,7 @@ app.registerExtension({
             };
             this.onRemoved = function (...args) {
                 for (const [ev, fn] of events) api.removeEventListener(ev, fn);
+                panel.perf?.close();
                 panel.stop();
                 return origRemoved ? origRemoved.apply(this, args) : undefined;
             };
@@ -798,6 +846,8 @@ app.registerExtension({
             };
             this.onConfigure = function (...args) {
                 const v = origCfg ? origCfg.apply(this, args) : undefined;
+                // Older graphs may put the DOM widget's empty placeholder in the new slot.
+                if (filmToggle && typeof filmToggle.value !== "boolean") filmToggle.value = false;
                 queueMicrotask(sync);
                 return v;
             };

@@ -995,31 +995,31 @@ class MAGI2LoadModel:
                     "tooltip": "Rows computed at a time. Used only when vram_preset is Manual. Otherwise it is automatic.",
                 }),
                 "prefetch": ("BOOLEAN", {
-                    "default": True, "advanced": True,
+                    "default": True, "advanced": False,
                     "tooltip": "Overlap SSD reads with GPU compute on a background thread.",
                 }),
                 "fast_grouped_mm": ("BOOLEAN", {
-                    "default": True, "advanced": True,
+                    "default": True, "advanced": False,
                     "tooltip": "Use Triton grouped GEMM for MoE (falls back automatically if unavailable).",
                 }),
                 "direct_io": ("BOOLEAN", {
-                    "default": True, "advanced": True,
+                    "default": True, "advanced": False,
                     "tooltip": "Use unbuffered pinned NVMe reads to avoid OS page-cache thrashing.",
                 }),
                 "model_path_override": ("STRING", {
-                    "default": "", "advanced": True,
+                    "default": "", "advanced": False,
                     "tooltip": "Optional direct path to a .safetensors file or sharded directory on an external SSD.",
                 }),
                 "progressive_experts_dir": (choices_for("progressive_experts"), {
-                    "default": "Auto", "advanced": True,
+                    "default": "Auto", "advanced": False,
                     "tooltip": "Only for progressive non_moe backbones; leave Auto for QTIP/W4A8.",
                 }),
                 "progressive_bpw": (_PROGRESSIVE_BPW_PRESETS, {
-                    "default": "Auto", "advanced": True,
+                    "default": "Auto", "advanced": False,
                     "tooltip": "Target average bpw for progressive experts.",
                 }),
                 "keep_in_ram": ("BOOLEAN", {
-                    "default": False, "advanced": True,
+                    "default": False, "advanced": False,
                     "tooltip": "Only for the QTIP versions, when you make several videos in a row. The experts in RAM stay there, locked, after a video: "
                                "the next one starts sooner. That RAM is not free for other programs until you make a video with this off or restart ComfyUI.",
                 }),
@@ -1027,6 +1027,8 @@ class MAGI2LoadModel:
                     "default": "BF16 (Exact)", "advanced": False,
                     "tooltip": "Only for EntroPack. How the experts are computed. BF16 (Exact) = 16 bit. INT8 (Fast) = experimental, RTX 40 and 50: this part took 15 % less time at 40,000 tokens and 33 % less at 115,000 on an RTX 5090, with a difference of about 1.3 %. It helps long and large videos most. Other cards use BF16.",
                 }),
+                "prefetch_window": ("INT", {"default": 0, "min": -1, "max": 16, "advanced": False,
+                    "tooltip": "EntroPack 每个读取器的预读块数。-1 自适应，0 沿用原版自动策略，1–16 固定上限，不改变读取线程数。"}),
             },
         }
 
@@ -1068,6 +1070,7 @@ class MAGI2LoadModel:
         progressive_bpw: str = "Auto",
         keep_in_ram: bool = False,
         entropack_compute: str = "BF16 (Exact)",
+        prefetch_window: int = 0,
     ):
         from .backend.advisor import automatic_ram_gb
         from .backend.pipeline import SwapConfig
@@ -1095,6 +1098,7 @@ class MAGI2LoadModel:
             direct_io=bool(direct_io),
             keep_in_ram=bool(keep_in_ram),
             entropack_compute=str(entropack_compute or "BF16 (Exact)"),
+            prefetch_window=int(prefetch_window),
         )
         return ({
             "model_path": model_path,
@@ -1234,7 +1238,7 @@ class MAGI2Sampler:
                 "top_k": ("INT", {"default": 8, "min": 1, "max": 8, "advanced": True}),
                 "video_shift": ("FLOAT", {"default": 7.0, "min": 0.5, "max": 15.0, "step": 0.5, "advanced": True}),
                 "audio_shift": ("FLOAT", {"default": 3.0, "min": 0.5, "max": 15.0, "step": 0.5, "advanced": True}),
-                "attention_backend": (["Mamad Attention", "Default", "Flash H8", "SageAttention", "Sol Sparse", "Spark", "Similar"], {
+                "attention_backend": (["Mamad Attention", "Default", "Flash H8", "SageAttention", "Sol Sparse", "Spark", "Similar", "Sage + SOL"], {
                     "default": "Mamad Attention", "advanced": True,
                     "tooltip": "Mamad Attention (default) runs native precompiled CUDA INT8 attention with exact sinks (RTX 30/40/50 & A100, Linux & Windows, ~2.6-2.9x faster, zero extra installs; auto-falls back to Flash H8 on other GPUs).",
                 }),
@@ -1261,12 +1265,17 @@ class MAGI2Sampler:
                     "default": False, "advanced": True,
                     "tooltip": "Draw live EntroPack bottleneck & what-if speedup curves inside this sampler monitor (zero cost when off).",
                 }),
+                "film_preview": ("BOOLEAN", {"default": False, "advanced": True,
+                    "tooltip": "每步生成采样面板预览，与实时指标、原生预览步数独立。"}),
             },
             "hidden": {
                 "unique_id": "UNIQUE_ID",
             },
         }
 
+    from .backend.p1 import measured as _measured
+
+    @_measured
     def sample(
         self,
         model: dict,
@@ -1292,6 +1301,7 @@ class MAGI2Sampler:
         grow: str = "Off",
         unique_id=None,
         spark_warmup: str = "Flash H8",
+        film_preview: bool = False,
     ):
         import time
 
@@ -1394,7 +1404,7 @@ class MAGI2Sampler:
             out = sample_latents(
                 model, positive, width, height, seconds, fps,
                 int(steps), int(top_k), int(seed),
-                guide_audio=latent_image.get("guide_audio"), film_cb=_on_film if emit else None,
+                guide_audio=latent_image.get("guide_audio"), film_cb=_on_film if film_preview and unique_id is not None else None,
                 plan_cb=(lambda plan: notify(unique_id, fit=plan)) if emit else None,
                 first_frame=first_frame, progress_cb=_on_progress, cache_mode=cache_mode, batch_size=batch_size,
                 sampler_name=sampler_name, scheduler=scheduler,
@@ -1564,6 +1574,8 @@ class MAGI2Refiner:
         device = mm.get_torch_device()
         width, height = samples["width"], samples["height"]
         width, height = (width * 2, height * 2) if size == "Exactly 2x" else stage.trained_size(width, height)
+        from .backend.handoff import check_handoff
+        check_handoff(device, "before_text")
         texts = positive.get("texts") or [positive["text"]]
         if text == "Plain prompt":
             from .backend.pipeline import encode_plain
@@ -1575,6 +1587,7 @@ class MAGI2Refiner:
         if device.type == "cuda":
             torch.cuda.reset_peak_memory_stats(device)
         start = time.perf_counter()
+        check_handoff(device, "before_weights")
         weights = stage.load(stage.where(refiner), stage.where(one_step_lora), device)
         ready = time.perf_counter()
         bar = comfy.utils.ProgressBar(stage.LAYERS)

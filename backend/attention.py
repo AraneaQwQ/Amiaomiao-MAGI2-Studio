@@ -155,6 +155,11 @@ def grouped(q, k, v, sinks, valid, mode, tau=-4.0, rows=None):
         raise ValueError("Invalid MAGI-2 GQA dimensions or valid length")
     if not q.is_cuda:
         raise RuntimeError(f"attention_backend='{mode}' requires CUDA; switch back to Default on CPU.")
+    from .studio_policy import active
+    phase = active.get()
+    if phase and mode == "Sol Sparse" and (valid != phase.valid or rows not in (None, valid)):
+        phase.reason = "sequence mismatch"
+        mode = "SageAttention"
     order = None
     if mode in ("Sol Sparse", "Spark"):
         import inspect
@@ -239,9 +244,16 @@ def grouped(q, k, v, sinks, valid, mode, tau=-4.0, rows=None):
             logits[:, -1] = bias
             def append_sink(t):
                 return torch.nn.functional.pad(t, (0, 0, 0, 1)).unsqueeze(2)
+            opts = {"sink_blocks": [valid // 64, valid // 64 + 1]}
+            if phase:
+                opts["sink_blocks"], opts["sink_q"] = phase.ranges()
+                if phase.prefix:
+                    x, keys, values = (t.roll(-phase.prefix, 1) for t in (x, keys, values))
             y = ck.sol_attn(x.unsqueeze(2), append_sink(keys), append_sink(values),
-                            tau=tau, key_bias=logits, sink_blocks=[valid // 64, valid // 64 + 1])
+                            tau=tau, key_bias=logits, **opts)
             y = y.squeeze(2)
+            if phase and phase.prefix:
+                y = y.roll(phase.prefix, 1)
         elif mode == "Kitchen Attention":
             # Native GQA with the same zero key/value as Spark, without sparse routing.
             def pad(t):
@@ -280,4 +292,6 @@ def grouped(q, k, v, sinks, valid, mode, tau=-4.0, rows=None):
             weight = torch.sigmoid(lse[0].float() - bias[:, None])
             y = y[0].float() * weight[..., None]
         out[:rows, lo:hi].copy_(y.transpose(0, 1))
+    if phase:
+        phase.calls[mode] += 1
     return out

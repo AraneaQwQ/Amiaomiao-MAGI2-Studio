@@ -348,6 +348,10 @@ class EntroPackSlabReader:
         self.ram_hits: int = 0
         self.ssd_reads: int = 0
         self.disk_bytes: int = 0  # everything read from the disk, also ahead of time
+        from .p1 import current
+        self._p1 = current.get()
+        self._adaptive = None
+        self._events = self._p1.events if self._p1 else None
         self._telemetry_cb = None
 
         # Background parallel pread pool & bounded in-flight prefetch futures
@@ -595,7 +599,8 @@ class EntroPackSlabReader:
                     continue
                 if len(self._inflight) >= self.prefetch_ahead:
                     break
-                self._inflight[key] = self._io_pool.submit(self._load_slab, key)
+                self._inflight[key] = (self._io_pool.submit(self._p1.prefetch, self._load_slab, key, time.perf_counter())
+                                           if self._p1 else self._io_pool.submit(self._load_slab, key))
 
     def _slab_plan(self):
         """Where the slabs live (see ``slab_plan``), made again when a budget changed."""
@@ -647,7 +652,10 @@ class EntroPackSlabReader:
             while len(self._inflight) < ahead and self._cursor < stop:
                 nxt = self._order[self._cursor % len(self._order)]
                 if nxt not in self._ram_cache and nxt not in self._vram_cache and nxt not in self._inflight:
-                    self._inflight[nxt] = self._io_pool.submit(self._load_slab, nxt)
+                    if self._adaptive and self._size[nxt]+sum(self._size[k] for k in self._inflight) > self._adaptive.limit:
+                        break
+                    self._inflight[nxt] = (self._io_pool.submit(self._p1.prefetch, self._load_slab, nxt, time.perf_counter())
+                                           if self._p1 else self._io_pool.submit(self._load_slab, nxt))
                     self._queued[nxt] = self._cursor
                 self._cursor += 1
         return True
@@ -655,7 +663,9 @@ class EntroPackSlabReader:
     def _look_ahead(self) -> int:
         """How many slabs to read ahead. The first step also fills the memory, where a longer queue only made short videos
         slower. In long ones the disk had nothing to do for half of that step, while the card calculated the attention."""
-        return self.prefetch_ahead * (LATER_STEPS if self._lap or self.long_video else 1)
+        if getattr(self, "_adaptive", None):
+            return self._adaptive.depth
+        return getattr(self, "_fixed_window", 0) or self.prefetch_ahead * (LATER_STEPS if self._lap or self.long_video else 1)
 
     def begin_layer(self, li: int) -> bool:
         """Plan the memory and start reading for layer ``li``. False for a model without a known order."""
@@ -831,10 +841,17 @@ class EntroPackSlabReader:
             cached = self._ram_cache.get(key) if fut is None else None
             if cached is not None:
                 self.ram_hits += 1
+                if self._p1:
+                    self._p1.hit("ram", cached.nbytes)
                 return cached
         self.ssd_reads += 1
         began = time.perf_counter()
         blob = fut.result() if fut is not None else self._load_slab(key)
+        if self._p1:
+            self._p1.hit("ssd", blob.nbytes, time.perf_counter() - began, fut is not None)
+        if getattr(self, "_adaptive", None):
+            now = time.perf_counter()
+            self._adaptive.observe(now, now-began)
         if self._telemetry_cb is not None:
             self._telemetry_cb((time.perf_counter() - began) * 1000.0, blob.numel() * blob.element_size())
         return blob
@@ -926,6 +943,8 @@ class EntroPackSlabReader:
         cached_v = self._vram_cache.get(key)
         if cached_v is not None:
             self.vram_hits += 1
+            if self._p1:
+                self._p1.hit("vram", cached_v.nbytes)
             return True, cached_v
         blob_cpu = self._read_slab_cpu(key)
         self._cache_ep_meta_from_cpu(key, blob_cpu)
@@ -933,12 +952,20 @@ class EntroPackSlabReader:
         if stream is not None:
             with torch.cuda.stream(stream):
                 cur = self._get_gpu_slot(role, nbytes)
+                if self._events:
+                    copy_event = self._events.begin(self.device, 0)
                 cur.copy_(blob_cpu, non_blocking=True)
+                if self._events:
+                    self._events.end(copy_event)
             if getattr(blob_cpu, "_staging", None) is not None:
                 self._recycle(blob_cpu, stream.record_event())
         else:
             cur = self._get_gpu_slot(role, nbytes)
+            if self._events:
+                copy_event = self._events.begin(self.device, 0)
             cur.copy_(blob_cpu, non_blocking=True)
+            if self._events:
+                self._events.end(copy_event)
             if getattr(blob_cpu, "_staging", None) is not None:
                 self._recycle(blob_cpu, torch.cuda.current_stream(self.device).record_event())
         return False, cur
@@ -1143,6 +1170,8 @@ class EntroPackSlabReader:
                     w_gu = self.decode_slab_gpu(gu_key, role="gu").reshape(cs, 2 * d_expert, D)
                     w_dn = self.decode_slab_gpu(dn_key, role="dn").reshape(cs, D, d_expert)
 
+                if self._events:
+                    work_event = self._events.begin(self.device, 1)
                 slab_tok_total = int(slab_toks.numel())
                 first = int(gu_key.rsplit("_", 1)[1]) % slabs_per_head * cs
                 # Bound per-slab activation peak on long videos (115k-343k tokens) so gu/hid never blow up VRAM.
@@ -1253,6 +1282,8 @@ class EntroPackSlabReader:
                             off += n
                     dst_h.index_add_(0, slab_toks, slab_out.float() * slab_wts[:, None])
                     del slab_in, slab_out
+                if self._events:
+                    self._events.end(work_event)
                 if not use_int8_layer:
                     del w_gu, w_dn
             except BaseException:
@@ -1300,6 +1331,7 @@ class EntroPackMagi2Wrapper:
         sim_cb=None,
         direct_io: bool = True,
         entropack_compute: str = "BF16 (Exact)",
+        prefetch_window: int = 0,
         **_ignored,
     ) -> None:
         self.model = model
@@ -1341,6 +1373,8 @@ class EntroPackMagi2Wrapper:
         from .entropack_dynamic import DynamicEntroPackSlabReader, is_dynamic_entropack_dir
 
         reader_cls = DynamicEntroPackSlabReader if is_dynamic_entropack_dir(model_dir) else EntroPackSlabReader
+        adaptive = int(prefetch_window) == -1 and reader_cls is EntroPackSlabReader
+        window = max(0, min(16, int(prefetch_window)))
         self.reader = reader_cls(
             model_dir=model_dir,
             device=self.device,
@@ -1348,10 +1382,17 @@ class EntroPackMagi2Wrapper:
             vram_cache_bytes=self.vram_cache_bytes,
             pin_memory=(self.device.type == "cuda"),
             io_threads=self.hw.recommended_io_threads,
+            prefetch_ahead=window or 16,
             enable_ping_pong=(self.device.type == "cuda"),
             direct_io=direct_io,
             entropack_compute=entropack_compute,
         )
+        for reader in getattr(self.reader, "readers", [self.reader]):
+            reader._fixed_window = window
+            if adaptive:
+                from .studio_policy import Window
+                reader._adaptive = Window()
+        print(f"[MAGI2-EntroPack] prefetch window: {'adaptive' if adaptive else window or 'auto'} per reader", flush=True)
         compute_str = "INT8 (Fast)" if getattr(self.reader, "_use_int8", False) else "BF16 (Exact)"
         print(
             f"[MAGI2-EntroPack] Auto-plan ({self.hw.device_name}, sm_{self.hw.compute_capability[0]}{self.hw.compute_capability[1]}): "
@@ -1565,6 +1606,7 @@ class EntroPackMagi2Wrapper:
             return moe_mlp_forward(mlp, x, ctx)
 
         total = len(self.model.block.layers)
+        trace = getattr(self.reader, "_p1", None)
         for i, layer in enumerate(self.model.block.layers):
             # in parts: at once, the last layers of a 5 s video at 896x512 need 13 GB
             layer.mlp.forward = MethodType(moe_forward if hasattr(layer.mlp, "moe_mlp") else dense_mlp_forward, layer.mlp)
@@ -1586,6 +1628,12 @@ class EntroPackMagi2Wrapper:
                             self.layer_progress_cb(idx + 1, total)
                         return args[0]
                     if idx == 0:
+                        if trace:
+                            trace.step_start()
+                        if getattr(self.reader, "_adaptive", None):
+                            win = self.reader._adaptive
+                            win.memory(_available_ram_bytes(), self._ram_reserve_bytes)
+                            print(f"[MAGI2] adaptive depth={win.depth} cap={win.limit>>20} MiB", flush=True)
                         self.reader.prefetch_next_step = self._step_idx + 1 < self.total_steps
                     if self.telemetry.enabled and idx == 0:
                         self._step_t0 = time.perf_counter()
@@ -1622,6 +1670,8 @@ class EntroPackMagi2Wrapper:
                             ram_hits=st["ram_hits"],
                             ssd_reads=st["ssd_reads"],
                         )
+                    if trace and idx == total - 1:
+                        trace.step_end(self.reader._direct_io)
                     if self.telemetry.enabled and idx == total - 1 and self._step_t0 > 0.0:
                         st = self._step_stats()
                         self.telemetry.add(

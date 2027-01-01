@@ -10,18 +10,21 @@ function refresh(node) {
                          node.widgets.find(w => w.name === "model")?.value || "").toLowerCase();
     const ep = model.includes("entropack");
     for (const w of node.widgets) {
-        let hidden;
-        if (MANUAL_ONLY.includes(w.name)) hidden = preset.value !== "Manual";
-        else if (w.name === "entropack_compute") hidden = !ep;
-        else if (w.name === "progressive_bpw") hidden = !model.includes("non_moe");
-        else if (["prefetch", "fast_grouped_mm"].includes(w.name)) hidden = ep || !node.showStudioIO;
-        else if (w.name === "keep_in_ram") hidden = !node.showStudioIO || (!ep && !model.includes("qtip"));
-        else if (w.name === "direct_io") hidden = !node.showStudioIO;
+        let disabled;
+        if (MANUAL_ONLY.includes(w.name)) disabled = preset.value !== "Manual";
+        else if (["entropack_compute", "prefetch_window"].includes(w.name)) disabled = !ep;
+        else if (["progressive_experts_dir", "progressive_bpw"].includes(w.name)) disabled = !model.includes("non_moe");
+        else if (["prefetch", "fast_grouped_mm"].includes(w.name)) disabled = ep;
+        else if (w.name === "keep_in_ram") disabled = !ep && !model.includes("qtip");
+        else if (["direct_io", "model_path_override"].includes(w.name)) disabled = false;
         else continue;
-        w.hidden = hidden;
-        w.options = {...w.options, hidden};
+        if (node.inputs?.some(i => i.name === w.name && i.link != null)) continue;
+        w.hidden = false;
+        w.options = {...w.options, hidden: false};
+        w.disabled = disabled;
     }
-    node.setSize?.([node.size[0], node.computeSize()[1]]);
+    const height = node.computeSize()[1];
+    if (height > node.size[1]) node.setSize?.([node.size[0], height]);
     node.setDirtyCanvas?.(true, true);
 }
 
@@ -39,18 +42,6 @@ app.registerExtension({
                 return out;
             };
         }
-        const menu = node.getExtraMenuOptions;
-        node.getExtraMenuOptions = function (canvas, options) {
-            const result = menu?.call(this, canvas, options);
-            options.unshift({
-                content: this.showStudioIO ? "收起读取与缓存设置" : "展开读取与缓存设置",
-                callback: () => {
-                    this.showStudioIO = !this.showStudioIO;
-                    refresh(this);
-                }
-            });
-            return result;
-        };
         const configured = node.onConfigure;
         node.onConfigure = function (...args) {
             const out = configured?.apply(this, args);

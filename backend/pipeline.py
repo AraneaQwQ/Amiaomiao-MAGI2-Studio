@@ -69,6 +69,7 @@ class SwapConfig:
     direct_io: bool = True
     keep_in_ram: bool = False
     entropack_compute: str = "BF16 (Exact)"
+    prefetch_window: int = 0
 
 
 NATIVE_CONFIG = Path(__file__).resolve().parent / "native" / "magi2.json"
@@ -1227,6 +1228,15 @@ def sample_latents(
     per_prompt_batch = max(1, int(batch_size))
     clip_prompt_idx = [u for u in range(len(prompt_texts)) for _ in range(per_prompt_batch)]
     batch_n = len(clip_prompt_idx)
+    from . import studio_policy as policy
+    hybrid = attention_backend == policy.HYBRID
+    if hybrid:
+        if (not use_native or batch_n != 1 or eff_steps < 3 or loras or small_steps or
+                save_resume_checkpoint or cache_mode != "Off (Exact)" or model_bundle.get("experts_profile") is not None):
+            raise ValueError("Sage + SOL 仅限单条原生 UniPC 或标准 Euler、Exact、至少三步，请关闭 LoRA、渐进、专家配置与续跑")
+        if torch.device(device).type != "cuda":
+            raise ValueError("Sage + SOL 需要 CUDA")
+        from sageattention import sageattn
     solvers = [unipc_rf.UniPC2() for _ in range(2 * batch_n)] if use_unipc else []
 
     def native_times():
@@ -1379,6 +1389,7 @@ def sample_latents(
             sim_cb=sim_cb,
             direct_io=swap.direct_io,
             entropack_compute=swap.entropack_compute,
+            prefetch_window=getattr(swap, "prefetch_window", 0),
         )
         if cache_mode == "mHC Cache":
             wrapper.stream_cache = mhc_cache.StreamCache(eff_steps)
@@ -1664,6 +1675,19 @@ def sample_latents(
         )
     preview_out_dir: Path | None = Path(checkpoint_dir) if checkpoint_dir else (ckpt_path.parent if ckpt_path is not None else None)
     try:
+        phase = policy.Phase(seq0.V, seq0.V//T if first_frame is not None else 0, seq0.valid) if hybrid else None
+        phase_token = policy.active.set(phase)
+        if phase:
+            import inspect
+            from .attention import _sol_attn_available
+            try:
+                import comfy_kitchen as ck
+                if local is not None or phase.video-phase.prefix < 1024:
+                    phase.reason = "local or short sequence"
+                elif not _sol_attn_available(ck, device, 128) or "sink_q" not in inspect.signature(ck.sol_attn).parameters:
+                    phase.reason = "SOL kernel unavailable"
+            except (ImportError, AttributeError, OSError, TypeError, ValueError):
+                phase.reason = "incompatible comfy-kitchen"
         print(f"[MAGI2-W4A8] Attention: {attention_label}", flush=True)
         if use_native and batch_n == 1:
             video_ts, audio_ts = native_times()
@@ -1693,13 +1717,15 @@ def sample_latents(
 
             for i in range(start_step, eff_steps):
                 check_interrupted()
-                backend.set(step_backend(attention_backend, spark_warmup, sigmas_sched, step=i))
+                backend.set(phase.select(i, eff_steps) if phase else step_backend(attention_backend, spark_warmup, sigmas_sched, step=i))
                 video_lat = _hold_single(video_lat)
                 audio_lat = _hold_audio(audio_lat)
                 video_t = video_ts[i].repeat(step_grids[i][0] if small_count else T)
                 if ff_dev is not None:
                     video_t[0] = 0
                 v_video, v_audio = (step_seqs[step_grids[i]] if small_count else clip_seqs[0]).forward(model, video_lat, video_t, audio_lat, audio_t=_audio_time(audio_ts[i]))
+                if phase:
+                    print(f"[MAGI2] step {i+1} actual attention calls={dict(phase.calls)} fallback={phase.reason}", flush=True)
                 if film_cb is not None:
                     _film(i + 1, _hold_single(video_lat - v_video * video_ts[i].to(video_lat.device)))
                 if int(preview_step) > 0 and (
@@ -1999,6 +2025,8 @@ def sample_latents(
             audio_cpus = [a.detach().cpu() for a in audios]
             del videos, audios, ropes_u, ctxs_u, trows_u, ropes, ctxs, text_rows_list
     finally:
+        if "phase_token" in locals():
+            policy.active.reset(phase_token)
         backend.reset(attention_token)
         local_parts.reset(local_token)
         layout.reset(layout_token)
