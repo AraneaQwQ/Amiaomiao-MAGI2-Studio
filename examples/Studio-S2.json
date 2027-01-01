@@ -1,0 +1,1523 @@
+{
+  "revision": 0,
+  "last_node_id": 45,
+  "last_link_id": 70,
+  "nodes": [
+    {
+      "id": 34,
+      "type": "AmiaomiaoStudioVAELoader",
+      "pos": [
+        -505,
+        -1140
+      ],
+      "size": [
+        410,
+        150
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "title": "阿喵喵 · VAE 加载器",
+      "properties": {
+        "Node name for S&R": "AmiaomiaoStudioVAELoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "VAE 配置",
+          "type": "AM2_STUDIO_VAE",
+          "links": [
+            66,
+            67,
+            68,
+            69,
+            70
+          ],
+          "slot_index": 0
+        }
+      ],
+      "widgets_values": [
+        "Wan2.2_VAE.pth",
+        "turbo_vae",
+        "ear_vae.pyt"
+      ]
+    },
+    {
+      "id": 11,
+      "type": "MAGI2HardwareAdvisor",
+      "pos": [
+        -1030,
+        -1180
+      ],
+      "size": [
+        400,
+        900
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "MAGI2HardwareAdvisor"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "swap",
+          "type": "MAGI2_SWAP",
+          "slot_index": 0,
+          "links": []
+        },
+        {
+          "name": "summary",
+          "type": "STRING",
+          "slot_index": 1,
+          "links": []
+        },
+        {
+          "name": "tile_size",
+          "type": "INT",
+          "slot_index": 2,
+          "links": []
+        },
+        {
+          "name": "ram_gb",
+          "type": "FLOAT",
+          "slot_index": 3,
+          "links": []
+        },
+        {
+          "name": "vram_cache_gb",
+          "type": "FLOAT",
+          "slot_index": 4,
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "Balanced (Recommended)",
+        "Auto (Recommend Best)",
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        ""
+      ],
+      "title": "硬件顾问"
+    },
+    {
+      "id": 1,
+      "type": "MAGI2LoadModel",
+      "pos": [
+        -505,
+        -855
+      ],
+      "size": [
+        360,
+        350
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "MAGI2LoadModel",
+        "studio29": "model"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "model",
+          "type": "MAGI2_MODEL",
+          "slot_index": 0,
+          "links": [
+            1
+          ]
+        }
+      ],
+      "widgets_values": [
+        "entropack_3.4b_sharded",
+        24,
+        "Auto (Detect GPU)",
+        0,
+        128,
+        1024,
+        true,
+        true,
+        true,
+        "",
+        "Auto",
+        "Auto",
+        false,
+        "BF16 (Exact)"
+      ],
+      "title": "主模型加载"
+    },
+    {
+      "id": 2,
+      "type": "MAGI2W4A8TextEncode",
+      "pos": [
+        80,
+        -1050
+      ],
+      "size": [
+        460,
+        295
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "MAGI2W4A8TextEncode"
+      },
+      "inputs": [
+        {
+          "name": "clip",
+          "shape": 7,
+          "type": "CLIP",
+          "link": null
+        },
+        {
+          "name": "references",
+          "shape": 7,
+          "type": "MAGI2_REF_SPEC",
+          "link": 60
+        },
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": 65
+        }
+      ],
+      "outputs": [
+        {
+          "name": "cond",
+          "type": "MAGI2_COND",
+          "slot_index": 0,
+          "links": [
+            2,
+            54
+          ]
+        }
+      ],
+      "widgets_values": [
+        "qwen3.5_27b_w4a8_int.safetensors",
+        "",
+        ""
+      ],
+      "title": "提示词编码"
+    },
+    {
+      "id": 3,
+      "type": "AmiaomiaoStudioFrame",
+      "pos": [
+        85,
+        0
+      ],
+      "size": [
+        620,
+        1050
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "AmiaomiaoStudioFrame",
+        "studioRole": "latent",
+        "studio30": true
+      },
+      "inputs": [
+        {
+          "name": "vae_config",
+          "type": "AM2_STUDIO_VAE",
+          "link": 66
+        },
+        {
+          "name": "first_frame",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 62
+        },
+        {
+          "name": "guide_audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "type": "MAGI2_LATENT",
+          "slot_index": 0,
+          "links": [
+            3
+          ]
+        }
+      ],
+      "widgets_values": [
+        896,
+        512,
+        10,
+        12.5,
+        1
+      ],
+      "title": "阿喵喵 · 画面设置"
+    },
+    {
+      "id": 4,
+      "type": "AmiaomiaoStudioSampler",
+      "pos": [
+        775,
+        0
+      ],
+      "size": [
+        570,
+        1127
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "AmiaomiaoStudioSampler",
+        "studio29": "sampler",
+        "studio30": true
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MAGI2_MODEL",
+          "link": 13
+        },
+        {
+          "name": "positive",
+          "type": "MAGI2_COND",
+          "link": 2
+        },
+        {
+          "name": "latent_image",
+          "type": "MAGI2_LATENT",
+          "link": 3
+        },
+        {
+          "name": "vae_config",
+          "type": "AM2_STUDIO_VAE",
+          "link": 68
+        },
+        {
+          "name": "sampler",
+          "shape": 7,
+          "type": "SAMPLER",
+          "link": null
+        },
+        {
+          "name": "sigmas",
+          "shape": 7,
+          "type": "SIGMAS",
+          "link": null
+        },
+        {
+          "name": "ref_latents",
+          "shape": 7,
+          "type": "MAGI2_REF_LATENTS",
+          "link": 12
+        }
+      ],
+      "outputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "slot_index": 0,
+          "links": [
+            19,
+            53
+          ]
+        },
+        {
+          "name": "report",
+          "type": "STRING",
+          "slot_index": 1,
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        42,
+        "fixed",
+        8,
+        "unipc2_bh2_shifted",
+        "magi2_shifted",
+        "Exact",
+        true,
+        8,
+        7,
+        3,
+        "SageAttention",
+        30,
+        4,
+        true,
+        "SageAttention",
+        "Off",
+        false,
+        ""
+      ],
+      "title": "阿喵喵 · 采样设置"
+    },
+    {
+      "id": 10,
+      "type": "AmiaomiaoStudioReferences",
+      "pos": [
+        80,
+        -550
+      ],
+      "size": [
+        400,
+        140
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "AmiaomiaoStudioReferences"
+      },
+      "inputs": [
+        {
+          "name": "references",
+          "type": "MAGI2_REF_SPEC",
+          "link": 61
+        },
+        {
+          "name": "vae_config",
+          "type": "AM2_STUDIO_VAE",
+          "link": 67
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ref_latents",
+          "type": "MAGI2_REF_LATENTS",
+          "slot_index": 0,
+          "links": [
+            12
+          ]
+        }
+      ],
+      "widgets_values": [
+        ""
+      ],
+      "color": "#2c3f2f",
+      "bgcolor": "#1e2c21",
+      "title": "素材编码 · 自动旁路"
+    },
+    {
+      "id": 12,
+      "type": "MAGI2W4A8LoadLoRA",
+      "pos": [
+        -505,
+        -390
+      ],
+      "size": [
+        360,
+        154
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 4,
+      "properties": {
+        "Node name for S&R": "MAGI2W4A8LoadLoRA",
+        "studio29": "lora"
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MAGI2_MODEL",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "type": "MAGI2_MODEL",
+          "slot_index": 0,
+          "links": [
+            13
+          ]
+        }
+      ],
+      "title": "加速 LoRA",
+      "widgets_values": [
+        "magi2\\magi2_dmd2_v3_4-6step_WIP_g0042.safetensors",
+        1,
+        "",
+        "auto",
+        1,
+        0
+      ]
+    },
+    {
+      "id": 20,
+      "type": "AmiaomiaoStudioDecode",
+      "pos": [
+        1540,
+        465
+      ],
+      "size": [
+        320,
+        230
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "AmiaomiaoStudioDecode",
+        "studio29": "baseDecode"
+      },
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "link": 19
+        },
+        {
+          "name": "vae_config",
+          "type": "AM2_STUDIO_VAE",
+          "link": 69
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            20
+          ]
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "slot_index": 1,
+          "links": [
+            21
+          ]
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "slot_index": 2,
+          "links": [
+            22
+          ]
+        }
+      ],
+      "title": "原片 · 音视频解码",
+      "widgets_values": [
+        512,
+        "",
+        0
+      ]
+    },
+    {
+      "id": 21,
+      "type": "CreateVideo",
+      "pos": [
+        1540,
+        785
+      ],
+      "size": [
+        320,
+        174
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CreateVideo",
+        "studio29": "baseMovie"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 20
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "widget": {
+            "name": "fps"
+          },
+          "link": 22
+        },
+        {
+          "name": "audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": 21
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "slot_index": 0,
+          "links": [
+            23
+          ]
+        }
+      ],
+      "title": "原片 · 视频合成",
+      "widgets_values": [
+        12.5,
+        "auto",
+        "sRGB",
+        "auto",
+        "none"
+      ]
+    },
+    {
+      "id": 22,
+      "type": "SaveVideo",
+      "pos": [
+        1540,
+        1045
+      ],
+      "size": [
+        320,
+        106
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "SaveVideo",
+        "studio29": "baseSave"
+      },
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 23
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "links": []
+        }
+      ],
+      "title": "保存原片",
+      "widgets_values": [
+        "video/Studio/original",
+        "mp4",
+        "auto",
+        "auto"
+      ]
+    },
+    {
+      "id": 13,
+      "type": "MAGI2Refiner",
+      "pos": [
+        1540,
+        0
+      ],
+      "size": [
+        390,
+        280
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "link": 53
+        },
+        {
+          "name": "positive",
+          "type": "MAGI2_COND",
+          "link": 54
+        }
+      ],
+      "outputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "slot_index": 0,
+          "links": [
+            55
+          ]
+        }
+      ],
+      "title": "MAGI-2 · 精修设置",
+      "properties": {
+        "Node name for S&R": "MAGI2Refiner",
+        "studio29": "refiner",
+        "studio30": true
+      },
+      "widgets_values": [
+        "magi2_refiner/magi2_refiner_int8_convrot.safetensors",
+        "magi2_refiner_distill_1step_lora.safetensors",
+        "Trained size (about 2.1x)",
+        0,
+        "fixed",
+        220,
+        "Plain prompt"
+      ]
+    },
+    {
+      "id": 5,
+      "type": "AmiaomiaoStudioDecode",
+      "pos": [
+        2110,
+        0
+      ],
+      "size": [
+        320,
+        230
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "AmiaomiaoStudioDecode",
+        "studio29": "refDecode"
+      },
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "link": 55
+        },
+        {
+          "name": "vae_config",
+          "type": "AM2_STUDIO_VAE",
+          "link": 70
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            56
+          ]
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "slot_index": 1,
+          "links": [
+            57
+          ]
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "slot_index": 2,
+          "links": [
+            58
+          ]
+        }
+      ],
+      "title": "精修 · 音视频解码",
+      "widgets_values": [
+        512,
+        "",
+        0
+      ]
+    },
+    {
+      "id": 6,
+      "type": "CreateVideo",
+      "pos": [
+        2110,
+        365
+      ],
+      "size": [
+        320,
+        174
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CreateVideo",
+        "studio29": "refMovie"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 56
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "widget": {
+            "name": "fps"
+          },
+          "link": 58
+        },
+        {
+          "name": "audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": 57
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "slot_index": 0,
+          "links": [
+            59
+          ]
+        }
+      ],
+      "title": "精修 · 视频合成",
+      "widgets_values": [
+        25,
+        "auto",
+        "sRGB",
+        "auto",
+        "none"
+      ]
+    },
+    {
+      "id": 7,
+      "type": "SaveVideo",
+      "pos": [
+        2110,
+        660
+      ],
+      "size": [
+        320,
+        106
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "SaveVideo",
+        "studio29": "refSave"
+      },
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 59
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "links": []
+        }
+      ],
+      "title": "保存精修",
+      "widgets_values": [
+        "video/Studio/refined",
+        "mp4",
+        "auto",
+        "auto"
+      ]
+    },
+    {
+      "id": 32,
+      "type": "AmiaomiaoStudioMedia",
+      "pos": [
+        -2090,
+        0
+      ],
+      "size": [
+        1040,
+        900
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "AmiaomiaoStudioMedia",
+        "amHub19": true
+      },
+      "inputs": [
+        {
+          "localized_name": "project",
+          "name": "project",
+          "type": "STRING",
+          "widget": {
+            "name": "project"
+          },
+          "link": null
+        },
+        {
+          "name": "text_only",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "text_only"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "参考素材",
+          "type": "MAGI2_REF_SPEC",
+          "slot_index": 0,
+          "links": [
+            60,
+            61
+          ]
+        },
+        {
+          "name": "首帧",
+          "type": "IMAGE",
+          "slot_index": 1,
+          "links": [
+            62
+          ]
+        },
+        {
+          "name": "素材信息",
+          "type": "AM2_REFS",
+          "slot_index": 2,
+          "links": [
+            63
+          ]
+        },
+        {
+          "name": "生成模式",
+          "type": "AM2_MODE",
+          "slot_index": 3,
+          "links": [
+            64
+          ]
+        }
+      ],
+      "title": "阿喵喵 · 统一素材库",
+      "widgets_values": [
+        "",
+        false
+      ],
+      "color": "#26363a",
+      "bgcolor": "#1b2024"
+    },
+    {
+      "id": 33,
+      "type": "AmiaomiaoStudioPrompt",
+      "pos": [
+        -990,
+        0
+      ],
+      "size": [
+        930,
+        770
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "title": "阿喵喵 · 参考提示词",
+      "properties": {
+        "Node name for S&R": "AmiaomiaoStudioPrompt"
+      },
+      "inputs": [
+        {
+          "name": "references",
+          "type": "AM2_REFS",
+          "link": 63
+        },
+        {
+          "name": "mode",
+          "type": "AM2_MODE",
+          "link": 64
+        }
+      ],
+      "outputs": [
+        {
+          "name": "提示词",
+          "type": "STRING",
+          "links": [
+            65
+          ],
+          "slot_index": 0
+        }
+      ],
+      "widgets_values": [
+        "参考图中的主体保持外观一致。沿岸缓慢向前移动，镜头平稳跟随，环境声自然。"
+      ]
+    },
+    {
+      "id": 35,
+      "type": "MarkdownNote",
+      "pos": [
+        -2090,
+        -1095
+      ],
+      "size": [
+        940,
+        320
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "title": "阿喵喵的 MAGI-2  ·  第一次用先看这里",
+      "widgets_values": [
+        "# 先别急着跑 30 秒，咱们先出一条 3 秒的小样！\n\n**刚安装插件？** 先看左边「首次安装 1 / 2」。已经装好模型就从第 ① 步开始。\n\n## ① 在下面的素材区切到「首帧」，点一张图片。看到「首帧」标记就选好了。\n\n## ② 右边的提示词里先写一句简单的，试试人物听不听话。\n\n> 人物看向镜头，微笑着举起右手，轻轻挥两下，再把手放下。镜头固定。\n\n## ③ 画面设置选「只存原片」，短边 512，3 秒，12.5 FPS。采样 8 步。点运行。\n\n## ④ 去历史记录看成片。要找视频文件，打开`ComfyUI/output/`。\n\n原片满意了，再切到「同时保存」试精修。这样哪一步出了问题，一对比就知道了。"
+      ],
+      "color": "#24524d",
+      "bgcolor": "#192530"
+    },
+    {
+      "id": 36,
+      "type": "MarkdownNote",
+      "pos": [
+        85,
+        1305
+      ],
+      "size": [
+        620,
+        170
+      ],
+      "flags": {},
+      "order": 18,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "title": "画面设置",
+      "widgets_values": [
+        "# 想做精修，短边先选 512，帧率用 12.5。\n## 只想试动作？用 352 或 480 就行。显存吃紧先把时长缩到 3 秒。\n## 帧率点不了的话，到「精修与保存」切回「只存原片」。"
+      ],
+      "color": "#304552",
+      "bgcolor": "#192530"
+    },
+    {
+      "id": 37,
+      "type": "MarkdownNote",
+      "pos": [
+        775,
+        -385
+      ],
+      "size": [
+        570,
+        130
+      ],
+      "flags": {},
+      "order": 19,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "title": "采样步数",
+      "widgets_values": [
+        "# 采样建议 8 步，DMD2 保持旁路。\n## 别看到别人跑 6 步就跟着改，先看看人家是不是接了加速 LoRA。"
+      ],
+      "color": "#304552",
+      "bgcolor": "#192530"
+    },
+    {
+      "id": 38,
+      "type": "MarkdownNote",
+      "pos": [
+        1490,
+        -390
+      ],
+      "size": [
+        675,
+        155
+      ],
+      "flags": {},
+      "order": 20,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "title": "精修与保存",
+      "widgets_values": [
+        "# 只想出原片？到左边「画面设置」点「只存原片」，不用拆线。\n## 第一次精修建议选「同时保存」。原片里手就画错了，先回去改动作，别指望精修帮你重跳一遍。"
+      ],
+      "color": "#304552",
+      "bgcolor": "#192530"
+    },
+    {
+      "id": 39,
+      "type": "MarkdownNote",
+      "pos": [
+        -3090,
+        -1190
+      ],
+      "size": [
+        910,
+        1000
+      ],
+      "flags": {},
+      "order": 21,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "title": "阿喵喵的 MAGI-2  ·  全新安装指南",
+      "widgets_values": [
+        "# MAGI-2 Studio S2  |  独立插件安装指南\n\n## 一、先看自己需要下什么\n\n请先按仓库 README 安装插件及依赖，同一环境只启用一份 MAGI-2 插件。下面是普通版 EntroPack 3.4b 的配套清单，其他量化版本不照搬。\n\n## 先打开`ComfyUI/models/magi2/`\n\n### 没有 `magi2` 就新建一个文件夹。下面说的「这里」都指这个文件夹。点击带链接的名称进入魔搭，按步骤取文件，不要下载整个仓库。\n\n\n# 二　主模型　｜　生成画面和动作\n\n### 打开 [EntroPack 3.4b 普通版](https://modelscope.cn/models/Alissonerdx/MAGI-2-ComfyUI/tree/master/entropack_3.4b_sharded)，下载这个目录里的 41 个分片和 1 个索引。把整个文件夹放到这里，保留原名。\n\n### 检查路径，只出现一次 `entropack_3.4b_sharded`，里面直接看得到  \n### `model.safetensors.index.json` 和 `model-00001-of-00041.safetensors`。  \n### 示例选的是普通版，名字带 `perexpert` 的是另一套权重。\n\n\n# 三　文字和声音　｜　让模型读懂提示词\n\n### 打开 [MAGI-2 文件列表](https://modelscope.cn/models/Alissonerdx/MAGI-2-ComfyUI/tree/master)，取下面两个文件，直接放到这里。\n\n### `qwen3.5_27b_w4a8_int.safetensors`\n### `audio_latent_stats.safetensors`\n\n### 在这里新建 `Qwen3.5-27B` 文件夹。打开 [Qwen 配置页](https://modelscope.cn/models/Qwen/Qwen3.5-27B/tree/master)，只下载以下 6 个小文件到新文件夹，不用再下 Qwen 的模型分片。\n\n### `config.json`、`chat_template.jinja`\n### `tokenizer.json`、`tokenizer_config.json`\n### `preprocessor_config.json`、`video_preprocessor_config.json`\n\n\n# 四　图像和音频　｜　读取参考图，输出视频\n\n### [Wan2.2 文件页](https://modelscope.cn/models/Wan-AI/Wan2.2-TI2V-5B/tree/master)　只取 `Wan2.2_VAE.pth`，直接放到这里。\n### [TurboVAED 文件页](https://modelscope.cn/models/sand-ai/MAGI-2-TurboVAED/tree/master)　在这里新建 `turbo_vae`，把该页的 `config.json` 和 `model.safetensors` 放进去。\n### [EAR 音频文件页](https://modelscope.cn/models/earlab/EAR_VAE/tree/master/pretrained_weight)　选 `ear_vae_44k.pyt`，下载后改名为 `ear_vae.pyt`，直接放到这里。注意后缀是 .pyt。\n\n\n\n\n\n# 五、精修另备  |  只做原片可以跳过\n\n### 精修需要另外两个文件。先从 `magi2` 返回上一级 ComfyUI/models/，再按下面的位置放。没有对应文件夹就新建。\n\n## ① [精修模型](https://modelscope.cn/models/Alissonerdx/MAGI-2-ComfyUI/tree/master/magi2_refiner)　只取下方路径末尾的 INT8 文件。  \n### `diffusion_models/magi2_refiner/magi2_refiner_int8_convrot.safetensors`\n\n## ② [精修单步 LoRA](https://modelscope.cn/models/Alissonerdx/MAGI-2-ComfyUI/tree/master/loras)　只取下方这个文件。  \n### `loras/magi2_refiner_distill_1step_lora.safetensors`\n\n### 怎么确认？ 重启 ComfyUI，在右边的精修节点确认两个文件名都能选到。名称里带 DMD2 的是原片加速文件，不能替代精修单步 LoRA。\n\n# 六、第一次运行\n\n启动 ComfyUI，拖入 examples/Studio-S2.json。照右侧「第一次用先看这里」跑一条原片。\n\n先确认图像、动作和声音都正常，再选「同时保存」测试精修。首次加载可能需要编译。遇到报错保留ComfyUI 日志里的第一条错误，先别一键更新全部依赖。"
+      ],
+      "color": "#344463",
+      "bgcolor": "#192530"
+    },
+    {
+      "id": 40,
+      "type": "MarkdownNote",
+      "pos": [
+        -2090,
+        -685
+      ],
+      "size": [
+        790,
+        415
+      ],
+      "flags": {},
+      "order": 22,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "title": "注意力算法  ·  按用途选",
+      "widgets_values": [
+        "# 注意力怎么选？先用 SageAttention 跑一条当对照。\n\n## 对比前先固定种子、图片、尺寸、时长和步数。一次只换一项。\n\n| 你想试什么 | 在「注意力算法」里选 | 需要留意 |\n|---|---|---|\n| 先跑通这份示例 | **SageAttention** | 本机小样用过这档。先保存结果，再换其他档。 |\n| 试上游新建节点的默认值 | **Mamad Attention** | 使用 INT8 注意力。它和主模型的专家精度分开设置。 |\n| 怀疑加速影响画面 | **Default** | 调用模型原始实现，拿来比较面部和动作。 |\n| 注意力阶段显存吃紧 | **Flash H8** | 可以试着减少临时显存，长片依旧有可能超出显存。 |\n| 长镜头试稀疏加速 | **Sol Sparse** | 对比转身、手指和背景纹理有没有明显变化。 |\n| 想自己调预热 | **Spark** | 前 20% 步数预热，保留比例先用 30%，再试 40%。 |\n| 想让前半程完整计算 | **Similar** | 后半程用近似计算，也能调保留比例，预热不用另设。 |\n\n## 比速度看整条任务耗时。等 SSD 搬权重的时候，换注意力未必能省多少时间。\n\n30% 和 40% 是试用起点。不同显卡和画面尺寸的收益要看自己的实测。"
+      ],
+      "color": "#344463",
+      "bgcolor": "#192530"
+    },
+    {
+      "id": 41,
+      "type": "MarkdownNote",
+      "pos": [
+        1480,
+        -965
+      ],
+      "size": [
+        920,
+        455
+      ],
+      "flags": {},
+      "order": 23,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "title": "常见问题  ·  先看看卡在哪一步",
+      "widgets_values": [
+        "# 先别重装，看看是哪个节点在报错\n\n## 1　主模型列表里没有 EntroPack，或者硬件顾问提示缺片\n\n确认当前 ComfyUI 使用的是刚才放置模型的目录。进 `ComfyUI/models/magi2/entropack_3.4b_sharded/`，看里面是不是直接放了 41 个分片和索引。若还有一层同名文件夹，先理顺目录。按缺少的文件名补下载，再重启 ComfyUI。\n\n如果缺的是旧三值模型的索引，而你选的普通 EntroPack 已显示「已安装」，不需要为了清掉提示再下载三值模型。\n\n## 2　提示词编码报错，或者引用找不到\n\n先看素材有没有上场。首帧模式先用一张图和一句纯文字试跑。全能参考改过素材顺序后，在编辑器里重新选择引用。报 tokenizer 或模板缺失时，核对安装指南里的 Qwen 六个小文件。\n\n## 3　显存不足，或者进度一直停在同一步\n\n先试单图、3 秒、短边 352、只存原片。看ComfyUI 日志是否还在加载或编译。原片能跑，再单独增加分辨率或时长。硬件顾问的估算只供参考。\n\n## 4　原片正常，精修失败\n\n核对精修模型和单步 LoRA。原片设 12.5 FPS，短边先用 512。训练倍率下，896 × 512 原片在本机得到 1920 × 1088、25 FPS。精确 2× 则为 1792 × 1024。\n\n## 5　明明勾了保存断点，为什么找不到？\n\n检查「渐进分辨率」。分阶段放大生效时，这版采样器会关闭断点保存。长片先关渐进，再开断点保存。"
+      ],
+      "color": "#344463",
+      "bgcolor": "#192530"
+    },
+    {
+      "id": 42,
+      "type": "MarkdownNote",
+      "pos": [
+        655,
+        -1040
+      ],
+      "size": [
+        500,
+        135
+      ],
+      "flags": {},
+      "order": 24,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "title": "主模型加载",
+      "widgets_values": [
+        "# 专家精度先用 BF16，想试速度再换 INT8。\n## 内存缓存填 0 是自动分配。手填的 24 是 24 GB，跟显存是两回事。"
+      ],
+      "color": "#344463",
+      "bgcolor": "#192530"
+    },
+    {
+      "id": 43,
+      "type": "MarkdownNote",
+      "pos": [
+        775,
+        1305
+      ],
+      "size": [
+        570,
+        135
+      ],
+      "flags": {},
+      "order": 25,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "title": "长片提醒",
+      "widgets_values": [
+        "# 长片想留断点，记得关掉渐进分辨率！\n## 渐进生效时，就算勾了保存断点也不会存。"
+      ],
+      "color": "#344463",
+      "bgcolor": "#192530"
+    },
+    {
+      "id": 44,
+      "type": "MarkdownNote",
+      "pos": [
+        -2090,
+        1305
+      ],
+      "size": [
+        1040,
+        130
+      ],
+      "flags": {},
+      "order": 26,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "title": "素材上场",
+      "widgets_values": [
+        "# 首帧模式点谁，谁就是首帧。其他素材还在库里，这次不会一起参与生成。\n## 想同时参考几张图、视频或音频，就切到「全能参考」，再把要用的素材放上场。"
+      ],
+      "color": "#344463",
+      "bgcolor": "#192530"
+    },
+    {
+      "id": 45,
+      "type": "MarkdownNote",
+      "pos": [
+        -990,
+        1305
+      ],
+      "size": [
+        930,
+        130
+      ],
+      "flags": {},
+      "order": 27,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "title": "提示词",
+      "widgets_values": [
+        "# 说清楚谁在做什么，比堆一串画质词有用。\n## 多个角色先用 @ 选中对应素材，再分别写动作。换了素材，记得检查引用。"
+      ],
+      "color": "#344463",
+      "bgcolor": "#192530"
+    }
+  ],
+  "links": [
+    [
+      2,
+      2,
+      0,
+      4,
+      1,
+      "MAGI2_COND"
+    ],
+    [
+      3,
+      3,
+      0,
+      4,
+      2,
+      "MAGI2_LATENT"
+    ],
+    [
+      1,
+      1,
+      0,
+      12,
+      0,
+      "MAGI2_MODEL"
+    ],
+    [
+      13,
+      12,
+      0,
+      4,
+      0,
+      "MAGI2_MODEL"
+    ],
+    [
+      19,
+      4,
+      0,
+      20,
+      0,
+      "MAGI2_SAMPLES"
+    ],
+    [
+      20,
+      20,
+      0,
+      21,
+      0,
+      "IMAGE"
+    ],
+    [
+      12,
+      10,
+      0,
+      4,
+      6,
+      "MAGI2_REF_LATENTS"
+    ],
+    [
+      21,
+      20,
+      1,
+      21,
+      2,
+      "AUDIO"
+    ],
+    [
+      22,
+      20,
+      2,
+      21,
+      1,
+      "FLOAT"
+    ],
+    [
+      23,
+      21,
+      0,
+      22,
+      0,
+      "VIDEO"
+    ],
+    [
+      53,
+      4,
+      0,
+      13,
+      0,
+      "MAGI2_SAMPLES"
+    ],
+    [
+      54,
+      2,
+      0,
+      13,
+      1,
+      "MAGI2_COND"
+    ],
+    [
+      55,
+      13,
+      0,
+      5,
+      0,
+      "MAGI2_SAMPLES"
+    ],
+    [
+      56,
+      5,
+      0,
+      6,
+      0,
+      "IMAGE"
+    ],
+    [
+      57,
+      5,
+      1,
+      6,
+      2,
+      "AUDIO"
+    ],
+    [
+      58,
+      5,
+      2,
+      6,
+      1,
+      "FLOAT"
+    ],
+    [
+      59,
+      6,
+      0,
+      7,
+      0,
+      "VIDEO"
+    ],
+    [
+      60,
+      32,
+      0,
+      2,
+      1,
+      "MAGI2_REF_SPEC"
+    ],
+    [
+      61,
+      32,
+      0,
+      10,
+      0,
+      "MAGI2_REF_SPEC"
+    ],
+    [
+      62,
+      32,
+      1,
+      3,
+      1,
+      "IMAGE"
+    ],
+    [
+      63,
+      32,
+      2,
+      33,
+      0,
+      "AM2_REFS"
+    ],
+    [
+      64,
+      32,
+      3,
+      33,
+      1,
+      "AM2_MODE"
+    ],
+    [
+      65,
+      33,
+      0,
+      2,
+      2,
+      "STRING"
+    ],
+    [
+      66,
+      34,
+      0,
+      3,
+      0,
+      "AM2_STUDIO_VAE"
+    ],
+    [
+      67,
+      34,
+      0,
+      10,
+      1,
+      "AM2_STUDIO_VAE"
+    ],
+    [
+      68,
+      34,
+      0,
+      4,
+      3,
+      "AM2_STUDIO_VAE"
+    ],
+    [
+      69,
+      34,
+      0,
+      20,
+      1,
+      "AM2_STUDIO_VAE"
+    ],
+    [
+      70,
+      34,
+      0,
+      5,
+      1,
+      "AM2_STUDIO_VAE"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "01   素材与项目",
+      "bounding": [
+        -2130,
+        -115,
+        2110,
+        1350
+      ],
+      "color": "#276a70",
+      "font_size": 26,
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "02   模型与编码",
+      "bounding": [
+        -1080,
+        -1300,
+        2400,
+        1120
+      ],
+      "color": "#405d81",
+      "font_size": 26,
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "03   画面与采样",
+      "bounding": [
+        35,
+        -115,
+        1390,
+        1350
+      ],
+      "color": "#34635e",
+      "font_size": 26,
+      "flags": {}
+    },
+    {
+      "id": 4,
+      "title": "04   精修与输出",
+      "bounding": [
+        1480,
+        -115,
+        1050,
+        1350
+      ],
+      "color": "#795a43",
+      "font_size": 26,
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {},
+  "extensions": {
+    "widget_idx_map": {
+      "4": {
+        "seed": 0,
+        "sampler_name": 3,
+        "scheduler": 4
+      },
+      "13": {
+        "seed": 3
+      }
+    },
+    "seed_widgets": {
+      "4": 0,
+      "13": 3
+    }
+  },
+  "version": 0.4,
+  "seed_widgets": {
+    "4": 0
+  }
+}
