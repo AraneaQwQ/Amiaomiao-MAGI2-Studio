@@ -6,12 +6,9 @@
 
 在 ComfyUI 里用同一个素材库管理图片、视频和声音，切换首帧生成与全能参考。提示词编辑器可以引用已上场的素材。画面设置与采样分开，硬件顾问按本机模型给出缓存建议。
 
-## 选一个工作流
+## [打开唯一示例 Studio.json](examples/Studio.json)
 
-| 示例 | 适合什么时候用 |
-| --- | --- |
-| [Studio-S1](examples/Studio-S1.json) | 第一次试跑。只输出原片，先检查动作、构图和声音。 |
-| [Studio-S2](examples/Studio-S2.json) | 原片跑通后再试精修。画布附模型下载清单、参数说明与排错指南。 |
+同一张画布可切换「只存原片」「只存精修」「同时保存」。默认同时保存，896 × 512、8 秒、12.5 FPS、8 步，主采样 DMD2 旁路。首次试跑请先改成「只存原片」和 3 秒。精修倍率统一在画面设置里选择，单独使用精修节点仍可调节。
 
 ## 安装
 
@@ -24,9 +21,9 @@ git clone https://github.com/AraneaQwQ/Amiaomiao-MAGI2-Studio.git custom_nodes/A
 python -m pip install -r custom_nodes/Amiaomiao-MAGI2-Studio/requirements.txt
 ```
 
-1. 重启 ComfyUI，将 examples 里的 Studio-S2.json 拖到画布，先看左侧安装指南。可以只打开查看，无需提交任务。
+1. 重启 ComfyUI，将 examples 里的 Studio.json 拖到画布，先看左侧安装指南。可以只打开查看，无需提交任务。
 2. 按清单从[魔搭模型库](https://modelscope.cn/models/Alissonerdx/MAGI-2-ComfyUI)下载所需文件。普通 EntroPack 3.4b 主模型目录需有 41 个分片和 1 个索引。还需要文本编码器、分词器、视频 VAE、音频 VAE 和音频统计文件。只跑原片可暂缓下载精修模型。
-3. 重启后打开 Studio-S1.json，添加一张参考图，确认主模型和 VAE。建议先用短边 352、3 秒、12.5 FPS、8 步，保持 DMD2 旁路。输出在 ComfyUI/output 下。
+3. 重启后打开 Studio.json，添加一张参考图，确认主模型和 VAE。建议先用短边 352、3 秒、12.5 FPS、8 步，保持 DMD2 旁路。输出在 ComfyUI/output 下。
 4. 精修从 12.5 FPS 原片生成 25 FPS 视频。先测试短片，确认显存和内存余量后再增加时长。
 
 ## 恢复解码

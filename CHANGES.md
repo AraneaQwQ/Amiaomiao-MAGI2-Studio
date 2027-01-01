@@ -1,3 +1,9 @@
+# Studio v0.1.1
+
+- examples/Studio.json 取代 S1、S2。保留教学排版，移除私人信息。
+- web/studio_controls.js 统一精修倍率入口。
+- README.md、pyproject.toml 更新示例说明及版本。
+
 # Studio v0.1.0 修改清单
 
 相对 [Alisson 上游](https://github.com/alisson-anjos/MAGI-2-ComfyUI/tree/69c2208a916ececb80ab085f5530f645c10044ae)，以下文件有新增或变更。发布目录仅选取插件运行文件和 Studio 示例。

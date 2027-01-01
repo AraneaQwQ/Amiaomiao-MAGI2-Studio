@@ -214,6 +214,35 @@ function lockStudioBatch(node){
  batch.value=1;
  batch.serializeValue=()=>1;
 }
+// Keep size on the native node for serialization. Only its editor is mirrored.
+function mirrorRefinerSize({n,check,signal},peer){
+ let current=null,restore=null;
+ function release(){
+  restore?.();restore=null;current=null;
+ }
+ function sync(){
+  const ref=peer("refiner"),w=widget(ref,"size");
+  const frames=n.graph?._nodes?.filter(x=>["AmiaomiaoStudioFrame","AmiaomiaoStudioCanvas"].includes(x.type));
+  const usePanel=frames?.length===1&&frames[0]===n&&peer("refSave")&&
+   Array.isArray(w?.options?.values)&&w.options.values.length>0&&
+   !ref.inputs?.some(i=>i.name==="size"&&i.link!=null);
+  if(!usePanel||current!==w)release();
+  if(!usePanel||current||signal.aborted||w.hidden||w.options.hidden)return;
+  const {hidden,computeSize,options}=w;
+  current=w;
+  w.options={...options,hidden:true};w.hidden=true;w.computeSize=()=>[0,-4];
+  restore=()=>{
+   w.options=options;w.hidden=hidden;w.computeSize=computeSize;
+   ref.setDirtyCanvas(true,true);
+  };
+  ref.setDirtyCanvas(true,true);
+ }
+ check.push(sync);
+ signal.addEventListener("abort",release,{once:true});
+ const remove=n.onRemoved;
+ n.onRemoved=function(...args){release();return remove?.apply(this,args)};
+}
+
 function build(ctx){
  const split=ctx.n.type==="AmiaomiaoStudioFrame"||!!ctx.n.properties?.studio30;
  const {n,box,get,check,change,select,slider,numeric,toggle,field,hide,signal,linked,refresh}=ctx;
@@ -426,6 +455,7 @@ function build(ctx){
  const actions=modes.map(([id,title])=>button(paths,title,()=>setOutput(id)));
  const problem=el(outputs,"p","mxNote mxWarn");
  const {combo,numberRow}=bindings(ctx,peer,lockRate);
+ mirrorRefinerSize(ctx,peer);
  combo(outputs,"refiner","size","放大方式",{"Trained size (about 2.1x)":"训练倍率 · 约 2.1×","Exactly 2x":"精确 2×"});
  const result=el(outputs,"p","mxNote");
  if(!split){
