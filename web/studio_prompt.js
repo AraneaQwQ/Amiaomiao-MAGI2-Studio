@@ -26,6 +26,22 @@ function source(n){
  const latent=sampler?.getInputNode(sampler.inputs.findIndex(i=>i.name==="latent_image"))||n.graph._nodes.find(x=>x.properties?.studioRole==="latent");
  return {...s,mode,title:text?mode:d.mode==="first"?"首帧生成":"全能参考",seconds:widget(latent,"seconds")?.value};
 }
+// Server offsets count Unicode code points. Native highlights use DOM UTF-16 offsets.
+function paintReferences(panel,marks){
+ if(!Array.isArray(marks))return;
+ const chars=Array.from(panel.input.value),parts=[];
+ let cursor=0;
+ for(const [start,end,kind] of marks){
+  if(start>cursor)parts.push(document.createTextNode(chars.slice(cursor,start).join("")));
+  const mark=document.createElement("mark");
+  mark.className="is-"+kind;
+  mark.textContent=chars.slice(start,end).join("");
+  parts.push(mark);cursor=end;
+ }
+ parts.push(document.createTextNode(chars.slice(cursor).join("")+"\n"));
+ panel.backdrop.replaceChildren(...parts);
+ panel.markFields();panel.paintNativeHighlights();panel.syncMetrics();
+}
 function mount(n){
  const w=widget(n,"prompt");
  let timer,seq=0,last="",active=true,controller;
@@ -50,17 +66,20 @@ function mount(n){
    if(!active||!n.graph)return;
    const s=source(n);
    try{
-    if(!s)throw Error("请连接同一素材库的素材信息与生成模式");
-    if(s.errors.length&&!widget(n.getInputNode(0),"text_only").value)throw Error(s.errors.join(" · "));
-    if(!s.doc.length&&s.mode!=="文生视频"){status.textContent=s.mode==="单图作为首帧"?"请选择一张首帧图片":"请添加参考素材，或切换到文生视频";panel.live.textContent="等待素材";return}
+    if(!s){status.textContent="素材信息未连接，显示原文";panel.live.textContent=panel.input.value;return}
+    const errors=widget(n.getInputNode(0),"text_only")?.value?[]:(s.errors||[]);
     controller=new AbortController();
     const res=await api.fetchApi("/amiaomiao/studio/preview",{method:"POST",signal:controller.signal,
      headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:s.mode,seconds:s.seconds,prompt:panel.input.value,refs:s.doc.map(({kind,name})=>({kind,name}))})});
     const data=await res.json();
     if(id!==seq)return;
     if(!res.ok)throw Error(data.error||"预览不可用");
-    panel.live.textContent=data.text;status.textContent=data.warnings.join(" · ");
-   }catch(e){if(id===seq&&active){status.textContent=e.message;panel.live.textContent="请先修正上方提示"}}
+    paintReferences(panel,data.marks);
+    panel.live.textContent=data.text;
+    const missing=data.marks?.filter(m=>m[2]==="missing").length||0;
+    status.style.color=missing?"#ff818b":"#efbd75";
+    status.textContent=[...(missing?["有 "+missing+" 处未匹配，提示词仍会提交"]:[]),...errors,...data.warnings].join(" · ");
+   }catch(e){if(id===seq&&active){status.textContent="预览暂不可用 · "+e.message;panel.live.textContent=panel.input.value}}
   },220);
  };
  const insert=panel.template.bind(panel);

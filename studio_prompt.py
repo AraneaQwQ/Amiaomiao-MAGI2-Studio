@@ -39,71 +39,90 @@ def timeline(data, seconds, warnings):
 
 
 def compile_prompt(prompt, refs, mode, seconds=0):
-    if mode not in (TEXT, FIRST, ALL):
-        raise ValueError("请从同一个 Studio 素材库连接模式与素材信息")
-    if not isinstance(prompt, str) or not prompt.strip():
-        raise ValueError("请输入提示词")
-    if len(prompt) > 200000 or len(refs) > 70:
-        raise ValueError("正文或素材数量超限")
+    warnings, marks = [], []
+    original = prompt if isinstance(prompt, str) else ""
+    prompt = original
+    def finish(text):
+        return {"text": text, "warnings": list(dict.fromkeys(warnings)), "marks": marks}
+
+    if not prompt.strip():
+        warnings.append("提示词为空")
+        return finish(prompt)
     if not isinstance(refs, (list, tuple)):
-        raise ValueError("素材信息无效")
-    if mode == FIRST and (len(refs) != 1 or refs[0]["kind"] != "image"):
-        raise ValueError("请先选择首帧图片")
-    if mode == TEXT and refs:
-        raise ValueError("文生模式与参考素材不一致")
-    warnings, aliases, slots, counts = [], {}, {}, Counter()
+        warnings.append("素材信息不可用，保留原文")
+        return finish(prompt)
+    if len(prompt) > 200000 or len(refs) > 70:
+        warnings.append("超出预览范围，保留原文")
+        return finish(prompt)
+    if mode not in (TEXT, FIRST, ALL):
+        warnings.append("无法识别生成模式，保留原文")
+        return finish(prompt)
+    if mode == ALL and not refs:
+        warnings.append("没有上场素材")
+    if mode == FIRST and len(refs) != 1:
+        warnings.append("请检查首帧选择")
+    aliases, slots, counts = {}, {}, Counter()
     for i, item in enumerate(refs, 1):
-        kind, name = item["kind"], item["name"]
-        if kind not in KINDS or not name or len(name) > 512 or name in aliases:
-            raise ValueError("素材名称重复或无效，请检查别名")
+        kind = item.get("kind") if isinstance(item, dict) else None
+        if not isinstance(kind, str) or kind not in KINDS:
+            warnings.append("素材类型不明，保留原文")
+            return finish(prompt)
+        name = item.get("name")
         counts[kind] += 1
         tag = f"{KINDS[kind]}_{counts[kind]}"
-        if NUMBER.fullmatch(name):
-            warnings.append("别名与编号同名，优先按别名解析 " + name)
-        aliases[name] = tag
-        slots[tag] = tag
-        slots[f"ref_{i}"] = f"ref_{i}"
-    if mode == ALL and not aliases:
-        raise ValueError("全能参考没有上场素材")
+        slots[tag] = slots[f"ref_{i}"] = kind
+        if not isinstance(name, str) or not name or len(name) > 512:
+            warnings.append(f"第 {i} 个素材别名无效，请使用编号")
+        elif name in aliases:
+            aliases[name] = None
+            warnings.append("别名重复，请使用编号 " + name)
+        else:
+            if NUMBER.fullmatch(name):
+                warnings.append("别名与编号同名，优先按别名解析 " + name)
+            aliases[name] = tag
     if prompt.lstrip().startswith("{"):
         try:
             obj = json.loads(prompt)
-        except json.JSONDecodeError as exc:
-            raise ValueError(f"JSON 第 {exc.lineno} 行第 {exc.colno} 列格式错误") from exc
-        timeline(obj, seconds, warnings)
-        prompt, rendered = maybe_render_enhancer_json(prompt)
-        if not rendered:
-            raise ValueError("JSON 需要 global_caption 和 shot_timeline 等 MAGI2 字段")
+            timeline(obj, seconds, warnings)
+            rendered, ok = maybe_render_enhancer_json(prompt)
+            if ok and rendered.strip():
+                prompt = rendered
+            else:
+                warnings.append("未识别分镜结构，按普通文本处理")
+        except (ValueError, TypeError, AttributeError, KeyError, RecursionError, OverflowError):
+            warnings.append("JSON 格式有误，按普通文本处理")
     else:
         times = [{"time": m.group()} for line in prompt.splitlines()
                  if (m := RANGE.match(line.lstrip(" [【")))]
         timeline({"shot_timeline": times}, seconds, warnings)
     options = "|".join(re.escape(n) for n in sorted(aliases, key=len, reverse=True)) or "(?!)"
-    pattern = re.compile(r"(?<![a-zA-Z0-9.@])@(?:\{([^}\n]*)\}|(" + options +
-                         r")(?![a-zA-Z0-9_])|((?:image|figure|video|audio|ref)\d+)(?![a-zA-Z0-9_])|(\w+))", re.I)
-    def resolve(m):
-        name = next(v for v in m.groups() if v is not None)
-        token = aliases.get(name)
-        number = NUMBER.fullmatch(name)
-        if token is None and number and m[1] is None:
-            kind = number[1].lower()
-            token = slots.get(("figure" if kind == "image" else kind) + "_" + number[2])
-        if mode != ALL:
-            warnings.append("当前模式不使用参考编号，引用仅转为文字")
-            return "首帧" if mode == FIRST and token else ("主体" if number else name)
-        if not token:
-            raise ValueError("引用失效或已撤场 " + m[0])
-        return token
+    pattern = re.compile(
+        r"(?<![a-zA-Z0-9.@])@(?:\{(?P<brace>[^}\n]*)\}|(?P<alias>" + options +
+        r")(?![a-zA-Z0-9_])|(?P<number>(?:image|figure|video|audio|ref)\d+)(?![a-zA-Z0-9_])|"
+        r"(?P<partial>\{[^}@\n]*)|(?P<word>\w+))|"
+        r"(?<![a-zA-Z0-9_@])(?P<raw>(?:ref|figure|video|audio)_\d+)(?![a-zA-Z0-9_])", re.I)
 
-    if not prompt.strip():
-        raise ValueError("JSON 没有有效内容")
-    if "@{" in re.sub(r"@\{[^}\n]+\}", "", prompt):
-        raise ValueError("请补全素材别名")
-    result = pattern.sub(resolve, prompt)
-    for tag in re.findall(r"(?<![a-zA-Z0-9_])(?:ref|figure|video|audio)_\d+(?![a-zA-Z0-9_])", result):
-        if tag not in slots:
-            raise ValueError("参考编号越界 " + tag)
-    return {"text": result, "warnings": list(dict.fromkeys(warnings))}
+    def resolve(m, highlight=False):
+        name = m[m.lastgroup]
+        token = aliases.get(name)
+        if m["raw"] is not None:
+            token = name.lower()
+        elif name not in aliases and m["brace"] is None and (number := NUMBER.fullmatch(name)):
+            kind = number[1].lower()
+            token = ("figure" if kind == "image" else kind) + "_" + number[2]
+        valid = token in slots and mode != TEXT and (mode != FIRST or token == "figure_1")
+        if highlight:
+            marks.append([m.start(), m.end(), slots[token] if valid else "missing"])
+        if not valid:
+            warnings.append("引用未匹配，保留原文 " + m[0][:64])
+            return m[0]
+        return "首帧" if mode == FIRST else token
+
+    # Highlight the editor source, never offsets in rendered Markdown.
+    if original != prompt:
+        for match in pattern.finditer(original):
+            resolve(match, True)
+    return finish(pattern.sub(lambda m: resolve(m, original == prompt), prompt))
 
 
 class StudioPrompt:
