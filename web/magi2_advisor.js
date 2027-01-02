@@ -121,10 +121,10 @@ function shareText(data) {
   const epCompute = rec.quant_key?.startsWith("entropack") && rec.entropack_compute ? `, 专家计算 ${zh(rec.entropack_compute)}` : "";
   lines.push("", "当前设置", ...settingsText(), "", "建议配置",
     `模型 · ${zh(rec.quant_label)}，保留当前内存上限，显存预设 ${zh(rec.vram_preset)}${epCompute}`,
-    `采样 · ${rec.steps} 步${rec.use_dmd2_lora ? "（启用 DMD2 LoRA，关闭时 8 步）" : "（无需 LoRA）"}，注意力 ${zh(rec.attention_backend)}`,
+    `采样 · ${rec.steps} 步${rec.use_dmd2_lora ? "（启用 DMD2 LoRA，关闭时 8 步）" : "（无需 LoRA）"}，顾问建议注意力 ${zh(rec.attention_backend)}`,
     `解码分块 · ${rec.tile_size}`);
   if (est) {
-    lines.push("", `耗时预估 · ${rec.width}x${rec.height}, ${rec.video_seconds} 秒 · ${rec.fps} FPS，约 ${duration(est.seconds)} (${est.from_runs ? "本机历史" : est.measured ? "估算" : "粗估"})`,
+    lines.push("", `耗时预估（${est.attention || "算法未标明"}） · ${rec.width}x${rec.height}, ${rec.video_seconds} 秒 · ${rec.fps} FPS，约 ${duration(est.seconds)} (${est.from_runs ? "本机历史" : est.measured ? "估算" : "粗估"})`,
       `预计显存约 ${est.vram_needed_gb} GB${est.fits ? "" : "（显存不足）"}`);
   }
   if (rec.warnings?.length) lines.push("", "提示", ...rec.warnings.map((w) => `- ${advice(w)}`));
@@ -243,6 +243,16 @@ app.registerExtension({
           callback: () => { expanded = !expanded; layout(); }});
         return result;
       };
+      function syncAttention() {
+        const cell = elGrid.querySelector("[data-current-attention]");
+        if (!cell) return;
+        const samplers = (app.graph?._nodes || []).filter(n =>
+          ["MAGI2Sampler","MAGI2W4A8Sampler"].includes(advisorType(n)) && n.mode !== 2 && n.mode !== 4);
+        const names = samplers.map(n => n.inputs?.some(i => i.name === "attention_backend" && i.link != null)
+          ? "外接输入" : n.widgets?.find(w => w.name === "attention_backend")?.value || "未设置");
+        const label = [...new Set(names)].join(" / ") || "未找到采样器";
+        if (cell.textContent !== label) cell.textContent = label;
+      }
       const render = (data) => {
         const hw = data.hardware || {};
         const rec = data.recommendation || {};
@@ -270,6 +280,7 @@ app.registerExtension({
           elTime.innerHTML =
             `<span class="big">≈ ${duration(est.seconds)}</span> ${kind}` +
             row("视频", `${rec.width}×${rec.height}, ${rec.video_seconds} 秒 · ${rec.fps} FPS · ${est.steps} 步`) +
+            row("估算所用注意力", zh(est.attention || "未标明")) +
             row("单步耗时", duration(est.step)) +
             row("每步读取模型", duration(est.reading)) +
             row("预计显存", `${est.vram_needed_gb} GB${est.fits ? "" : "，显存不足"}`) +
@@ -280,7 +291,8 @@ app.registerExtension({
         const kvs = [
           ["ram_gb", `自动参考值 ${rec.ram_gb ?? 0} GiB · 保留当前上限`],
           ["vram_preset", rec.vram_preset === "Manual" ? `手动（${rec.vram_cache_gb} GB）` : rec.vram_preset],
-          ["attention", rec.attention_backend || "Mamad Attention"],
+          ["注意力 · 当前选择", ""],
+          ["注意力 · 顾问建议", rec.attention_backend || "暂无建议"],
           ["tile_size", (rec.tile_size ?? -1) < 0 ? "自动" : String(rec.tile_size)],
           ["resolution", `${rec.width}×${rec.height}`],
           ["steps", rec.use_dmd2_lora ? `DMD2 开启 ${rec.steps} 步，关闭 8 步` : `${rec.steps} 步，无需 LoRA`],
@@ -288,7 +300,8 @@ app.registerExtension({
         if (rec.quant_key?.startsWith("entropack") && rec.entropack_compute) {
           kvs.push(["entropack_compute", rec.entropack_compute]);
         }
-        elGrid.innerHTML = kvs.map(([k, v]) => `<div class="m2a-kv"><div class="k">${labels[k]||k}</div><div class="v">${zh(v)}</div></div>`).join("");
+        elGrid.innerHTML = kvs.map(([k, v]) => `<div class="m2a-kv"><div class="k">${labels[k]||k}</div><div class="v"${k === "注意力 · 当前选择" ? " data-current-attention" : ""}>${zh(v)}</div></div>`).join("");
+        syncAttention();
         elCmd.style.display = "none";
 
         if (rec.warnings?.length) {
@@ -310,7 +323,7 @@ app.registerExtension({
       let requestedFrame, requestedSteps, requestedModel, requestId = 0;
       choice.options.values = [FOLLOW];
       apply.disabled = elMeasure.disabled = true;
-      apply.title = "内存缓存恢复自动（0），更新显存预设。保留精度、步数与注意力。";
+      apply.title = "只更新显存预设及对应的手动显存缓存。保留内存上限、精度、步数与注意力。";
       const fetchAdvice = async () => {
         layout();
         const id = ++requestId;
@@ -352,7 +365,7 @@ app.registerExtension({
           const match = activeLoader() && requestedModel === loaderName() &&
             catalog[requestedModel] === latestRec.quant_label && !simulated();
           apply.disabled = !match;
-          elStatus.textContent = [match ? "仅建议 · 应用将内存设为自动并更新显存预设" : "仅供估算 · 请核对主模型与模拟容量", issues].filter(Boolean).join(" · ");
+          elStatus.textContent = [match ? "仅建议 · 应用仅更新显存策略，保留内存上限与注意力" : "仅供估算 · 请核对主模型与模拟容量", issues].filter(Boolean).join(" · ");
         } catch (err) {
           if (id !== requestId) return;
           elStatus.textContent = `无法获取硬件建议 · ${err}`;
@@ -407,6 +420,7 @@ app.registerExtension({
       const draw = node.onDrawForeground;
       let refreshTimer = setTimeout(fetchAdvice, 150);
       node.onDrawForeground = function (...drawArgs) {
+        syncAttention();
         const steps = samplerSteps();
         if (steps !== requestedSteps || requestedModel !== loaderName() || requestedFrame !== frameKey()) {
           requestedFrame = frameKey();

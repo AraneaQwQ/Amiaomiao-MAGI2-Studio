@@ -5,7 +5,7 @@ from .nodes import MAGI2EmptyLatent, _check_dimensions
 
 class StudioCanvas(MAGI2EmptyLatent):
     CATEGORY = "Amiaomiao/MAGI2 Studio"
-    DESCRIPTION = "原生帧率 12.5 / 25，其他帧率为实验。精修仅接收 12.5 FPS。"
+    DESCRIPTION = "原生帧率 12.5 / 25，其他帧率为实验。精修推荐 12.5 → 25，也可选 25 → 50 FPS。"
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -39,9 +39,10 @@ def forecast(q):
         raise ValueError("请检查尺寸、时长、帧率和步数")
     t, audio = latent_lengths(sec, fps, 4)
     frames = 1 + (t - 1) * 4 + tail_frames(fps)
-    rw, rh = (2*w, 2*h) if q["size"] == "Exactly 2x" else refiner.trained_size(w, h)
+    rw, rh = refiner.resolve_size(w, h, q["size"])
+    refined = 1 + 8*(t-1) + tail_frames(2*fps) if fps in (12.5, 25) else None
     result = dict(frames=frames, duration=round(frames/fps, 3), video=t*(w//16)*(h//16),
-                  audio=audio, rw=rw, rh=rh, refined=frames*2 if fps == 12.5 else None)
+                  audio=audio, rw=rw, rh=rh, refined=refined, refined_duration=round(refined/(2*fps), 3) if refined else None)
     model = q["model"]
     info = next((v for v in advisor._QUANT_INFO.values() if v["folder"] == model), None)
     if info and q["attention"] in speed.SQUARE and int(q["batch"]) == 1:

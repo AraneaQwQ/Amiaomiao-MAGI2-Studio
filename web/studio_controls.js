@@ -102,7 +102,7 @@ function bindings({n,check,refresh,select,numeric},peer,lockRate){
   const row=el(parent,"div","mxField");el(row,"span","",label);
   row.title=tips[k]||label;
   const opts=widget(peer(role),k)?.options||({noise:{min:1,max:600},preview_step:{max:64},spark_keep_percent:{min:5,max:95}}[k]||{});
-  numeric(row,k,label,opts.min??0,Math.min(opts.max??Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER),step,()=>v(peer(role),k),x=>put(role,k,x),()=>blocked(role,k))
+  const {e}=numeric(row,k,label,opts.min??0,Math.min(opts.max??Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER),step,()=>v(peer(role),k),x=>put(role,k,x),()=>blocked(role,k)); if(role==="sampler")e.style.textAlign="left";
  }
  function switchRow(parent,k,label){
   const b=button(parent,label,()=>put("sampler",k,!v(peer("sampler"),k)),"mxSwitch");
@@ -225,7 +225,7 @@ function comparison(box){
   ref.size.style.color=on?"var(--mint)":"";
   for(const [i,c] of cells.entries()){
    const frames=i?a?.refined:a?.frames;
-   const fps=i?25:q.fps;
+   const fps=i?q.fps*2:q.fps;
    const mp=(i?a?.rw*a?.rh:q.width*q.height)/1e6;
    text(c.info,i&&!on?"仅输出原片":frames?fps+" FPS · "+frames+" 帧 · "+mp.toFixed(2)+" MP":"—")
   }
@@ -455,18 +455,18 @@ function build(ctx){
   text(guide,(experimental?"实验尺寸 · 超出官方推荐范围　":"")+detail);
   hint.title="宽高对齐 16 像素，单边最大 2048。实际宽高比可能有少量偏差。"
  });
- const outputs=group(box,"精修与保存","精修固定 12.5 → 25 FPS");
+ const outputs=group(box,"精修与保存","帧率翻倍 · 推荐 12.5 → 25");
  const peer=role=>{
   const peers=n.graph?._nodes?.filter(p=>p.properties?.studio29===role)||[];
   return peers.length===1?peers[0]:null
  };
  const out=()=>peer("baseSave")?.mode===0?(peer("refSave")?.mode===0?"both":"base"):"ref";
- const lockRate=()=>!!peer("refSave")&&out()!=="base";
+ const lockRate=()=>!!peer("refSave")&&out()!=="base"&&v(peer("refiner"),"enabled")!==false;
  function setOutput(mode){
   const nodes=["baseDecode","baseMovie","baseSave","refiner","refDecode","refMovie","refSave"].map(peer);
   if(nodes.some(x=>!x)){text(problem,"请检查原片与精修分支是否完整");return}
-  if(mode!=="base"&&get("fps")!==12.5){
-   if(linked("fps")||!confirm("精修只能接收 12.5 FPS。将原片改为 12.5 FPS 并开启精修？"))return;
+  if(mode!=="base"&&v(peer("refiner"),"enabled")!==false&&![12.5,25].includes(get("fps"))){
+   if(linked("fps")||!confirm("精修支持 12.5 或 25 FPS。将原片改为 12.5 FPS 并开启精修？"))return;
    change({fps:12.5});
   }
   n.graph.beforeChange();
@@ -480,6 +480,8 @@ function build(ctx){
  const {combo,numberRow}=bindings(ctx,peer,lockRate);
  mirrorRefinerSize(ctx,peer);
  combo(outputs,"refiner","size","放大方式",{"Trained size (about 2.1x)":"训练倍率 · 约 2.1×","Exactly 2x":"精确 2×"});
+ const rates=el(outputs,"div","mxOrientation");
+ const rateButtons=[12.5,25].map(f=>button(rates,f+" → "+2*f+" FPS",()=>change({fps:f})));
  const result=el(outputs,"p","mxNote");
  if(!split){
   const refMore=fold(outputs,"精修参数");
@@ -502,9 +504,13 @@ function build(ctx){
   const q={width:get("width"),height:get("height"),fps:get("fps"),seconds:get("seconds"),steps:read("steps"),batch:1,model:v(model,"model"),ram:v(model,"ram_gb"),attention:read("attention_backend"),size:v(peer("refiner"),"size")};
   if(q.steps==null||q.attention==null||!model)return; // Graph links are still being restored.
   const base=q.width+" × "+q.height,mode=out();
+  const bypass=v(peer("refiner"),"enabled")===false;
   if(!split||mode==="base")text(stats[0],base);
   actions.forEach((b,i)=>b.setAttribute("aria-pressed",String(modes[i][0]===mode)));
-  text(tip,lockRate()?"精修已启用 · 切到只存原片可调帧率":[12.5,25].includes(q.fps)?"原生帧率":"实验帧率 · 未验证生成质量");
+  rates.style.display=lockRate()&&!bypass?"":"none";
+  if(split)result.style.display=bypass&&mode!=="base"?"":"none";
+  rateButtons.forEach((b,i)=>{b.disabled=linked("fps");b.setAttribute("aria-pressed",String(q.fps===[12.5,25][i]))});
+  text(tip,lockRate()?(q.fps===25?"25 → 50 FPS · 非训练档，显存和耗时可能增加":q.fps===12.5?"12.5 → 25 FPS · 训练档":"精修请选择 12.5 或 25 FPS"):[12.5,25].includes(q.fps)?"原生帧率":"实验帧率 · 未验证生成质量");
   let refsText="缺测";
   const hub=source(n,"first_frame");
   try{
@@ -514,7 +520,7 @@ function build(ctx){
   }catch{}
   legacy?.update(q.steps,refsText);
   if(n.studioEstimate)n.studioEstimate.refs=refsText;
-  const key=JSON.stringify([q,mode]);
+  const key=JSON.stringify([q,mode,bypass]);
   if(key===last)return;
   last=key;clearTimeout(timer);const req=++id;
   text(result,"计算中…");legacy?.cost(null,true);
@@ -527,13 +533,13 @@ function build(ctx){
     const a=await resp.json();
     if(req!==id)return;
     if(!resp.ok)throw Error(a.error);
-    const refined=split&&mode!=="base";
+    const refined=split&&mode!=="base"&&!bypass;
     if(refined&&!a.refined)throw Error("精修帧率不匹配");
     text(stats[0],refined?a.rw+" × "+a.rh:base);
-    text(stats[1],(refined?a.refined:a.frames)+" 帧");text(stats[2],a.duration+" 秒");
-    text(result,mode==="base"?"精修关闭 · 只保存原片":!a.refined?"精修要求原片为 12.5 FPS":"精修 "+a.rw+" × "+a.rh+" · "+a.refined+" 帧 · 25 FPS");
+    text(stats[1],(refined?a.refined:a.frames)+" 帧");text(stats[2],(refined?a.refined_duration:a.duration)+" 秒");
+    text(result,mode==="base"?"精修关闭 · 只保存原片":bypass?"精修节点已关闭，精修分支输出原片":!a.refined?"请选择 12.5 或 25 FPS":"精修 "+a.rw+" × "+a.rh+" · "+a.refined+" 帧 · "+q.fps*2+" FPS");
     estimate.data=a;estimate.pending=false;
-    legacy?.cost(a,false);compare?.(q,a,mode)
+    legacy?.cost(a,false);compare?.(q,a,bypass?"base":mode)
    }catch(e){if(req===id){
     estimate.pending=false;legacy?.cost(null,false);text(result,"规格缺测");
     if(split)text(stats[0],"规格缺测");

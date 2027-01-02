@@ -20,7 +20,7 @@ const C = {
     coral: "#ff9a6b",
 };
 
-const PANEL_HEIGHT = 278;
+const PANEL_HEIGHT = 104 + 166 + 18 + 8; // header, chart, footer, font clearance
 const FILM_HEIGHT = 224;
 const SIM_HEIGHT = 212;
 const DENSE_LAYERS = new Set([0, 1, 38, 39]);

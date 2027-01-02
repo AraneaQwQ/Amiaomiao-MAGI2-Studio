@@ -1534,9 +1534,24 @@ class MAGI2Refiner:
     RETURN_NAMES = ("samples",)
     FUNCTION = "refine"
     DESCRIPTION = (
-        "Optional, between the Sampler and Decode. Makes a finished 12.5 fps clip about twice as large and 25 fps, "
-        "in one step. Uses the refiner of MAGI-2 Preview (7 GB in INT8, 13.5 GB in BF16) and its one-step LoRA. The sound stays the same."
+        "Optional, between the Sampler and Decode. Doubles the frame rate (e.g. 12.5 -> 25 fps or 25 -> 50 fps) "
+        "and enlarges the clip (~2.1x, 2x, 1440p, 4K, or same size) in one step, with automatic RAM offload and "
+        "overlapping spatial/temporal tiling for high resolutions and smaller GPUs. The sound stays the same. "
+        "Without the one-step LoRA it takes several steps, as the official refiner does."
     )
+
+    @classmethod
+    def VALIDATE_INPUTS(cls, refiner=None, one_step_lora=None):
+        """Accept a workflow that names the files with another folder, as long as they are there."""
+        from .backend import refiner as stage
+
+        for name in (refiner, one_step_lora):
+            if name and name != stage.NO_LORA:
+                try:
+                    stage.where(name)
+                except FileNotFoundError as exc:
+                    return str(exc)
+        return True
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -1547,20 +1562,57 @@ class MAGI2Refiner:
                 "samples": ("MAGI2_SAMPLES",),
                 "positive": ("MAGI2_COND", {"tooltip": "The same prompt as the Sampler."}),
                 "refiner": (refiner.choices(False),),
-                "one_step_lora": (refiner.choices(True),),
-                "size": (["Trained size (about 2.1x)", "Exactly 2x"], {
-                    "tooltip": "Best from 896x512, which becomes 1920x1088. Faces change more when the clip is smaller."}),
+                "one_step_lora": ([*refiner.choices(True), refiner.NO_LORA], {
+                    "tooltip": "The LoRA makes the refiner finish in 1 step. 'none' runs it the official way: 5 steps with "
+                               "guidance, about 10 times slower."}),
+                "size": (refiner.SIZE_CHOICES, {
+                    "tooltip": (
+                        "Trained size (~2.1x, best from 896x512 -> 1920x1088), Exactly 2x (720p -> 1440p), "
+                        "Same size (2x FPS only), or 2560 x 1440 / 3840 x 2160 with automatic spatial tiling."
+                    ),
+                }),
                 "seed": ("INT", {"default": 0, "min": 0, "max": 0xFFFFFFFFFFFFFFFF}),
             },
             "optional": {
                 "noise": ("INT", {"default": 220, "min": 1, "max": 600, "advanced": True,
-                                  "tooltip": "How much is redrawn. 220 is what it was trained with; less stays closer to the clip."}),
+                                  "tooltip": "How much is redrawn. Keep at 220 (trained default) for clean motion; lower values stay closer to faces/refs but can leave ghosting around fast movement."}),
                 "text": (["Plain prompt", "Same as the Sampler"], {
                     "advanced": True, "tooltip": "The refiner was trained with the plain prompt. The other one saves a text encoding."}),
+                "enabled": ("BOOLEAN", {"default": True, "advanced": True,
+                                        "tooltip": "Turn off to pass the clip straight through without refining (faster iteration)."}),
+                "seconds_at_once": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 60.0, "step": 0.5, "advanced": True,
+                                              "tooltip": "0 = Auto (split long clips into overlapping time chunks when needed). Set > 0 to cap output seconds per chunk."}),
+                "picture_parts": ("INT", {"default": 0, "min": 0, "max": 16, "advanced": True,
+                                          "tooltip": "0 = Auto (whole frame up to 1088p; automatic overlapping spatial tiles at 1440p/4K when memory is tight). 1 = force whole frame; 2+ = split into overlapping tiles."}),
+                "steps": ("INT", {"default": 0, "min": 0, "max": 50, "advanced": True,
+                                  "tooltip": "0 = Auto: 1 with the one-step LoRA, 5 without it (official). The LoRA was made for 1 step only."}),
+                "guidance": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 10.0, "step": 0.1, "advanced": True,
+                                       "tooltip": "How strongly the prompt is followed. 0 = Auto: 1 with the LoRA, 2 without it (official). Above 1, every step takes twice as long. Values between 0 and 1 are not allowed."}),
+                "shift": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 20.0, "step": 0.1, "advanced": True,
+                                    "tooltip": "Only for 2 steps or more. Higher spends more steps on shapes, lower on fine detail. 0 = Auto: 5 (official)."}),
+                "negative_prompt": ("STRING", {"default": "", "multiline": True, "advanced": True,
+                                               "tooltip": "What to avoid. Only used when guidance is above 1. Empty = the official negative prompt."}),
             },
         }
 
-    def refine(self, samples, positive, refiner, one_step_lora, size, seed, noise=220, text="Plain prompt"):
+    def refine(
+        self,
+        samples,
+        positive,
+        refiner,
+        one_step_lora,
+        size,
+        seed,
+        noise=220,
+        text="Plain prompt",
+        enabled=True,
+        seconds_at_once=0.0,
+        picture_parts=0,
+        steps=0,
+        guidance=0.0,
+        shift=0.0,
+        negative_prompt="",
+    ):
         import time
 
         import comfy.model_management as mm
@@ -1569,42 +1621,81 @@ class MAGI2Refiner:
 
         from .backend import refiner as stage
 
-        if float(samples["fps"]) != 12.5:
-            raise ValueError("The refiner doubles the frames, so the clip must be made at 12.5 fps (Empty Latent node).")
+        if not enabled:
+            print("[MAGI2-Refiner] Bypassed (enabled=False).", flush=True)
+            return (samples,)
+
+        has_lora = one_step_lora != stage.NO_LORA
+        steps, guidance, shift, notes = stage.settings(has_lora, steps, guidance, shift)
+        for note in notes:
+            print(f"[MAGI2-Refiner] Warning: {note}.", flush=True)
+
+        in_fps = float(samples["fps"])
+        if abs(in_fps - 12.5) > 1e-3:
+            print(
+                f"[MAGI2-Refiner] Note: input is {in_fps:g} fps -> output will be {in_fps * 2:g} fps "
+                "(the refiner was trained on 12.5 -> 25 fps).",
+                flush=True,
+            )
+
         device = mm.get_torch_device()
-        width, height = samples["width"], samples["height"]
-        width, height = (width * 2, height * 2) if size == "Exactly 2x" else stage.trained_size(width, height)
-        from .backend.handoff import check_handoff
-        check_handoff(device, "before_text")
+        width, height = stage.resolve_size(samples["width"], samples["height"], size)
         texts = positive.get("texts") or [positive["text"]]
+        avoid, negative = (negative_prompt or "").strip() or stage.OFFICIAL_NEGATIVE, None
         if text == "Plain prompt":
             from .backend.pipeline import encode_plain
 
             prompts = positive.get("prompts") or [positive["prompt"]]
-            texts = encode_plain(resolve_asset("text_encoder", "auto"), prompts, find_magi2_code_dir())
+            extra = [avoid] if guidance != 1 else []
+            texts = encode_plain(resolve_asset("text_encoder", "auto"), [*prompts, *extra], find_magi2_code_dir())
+            if extra:
+                negative = texts.pop()
+        elif guidance != 1:  # in the same form as the prompt
+            from .backend.pipeline import encode_text
+
+            negative = encode_text(resolve_asset("text_encoder", "auto"), avoid, find_magi2_code_dir())["text"]
         mm.unload_all_models()
         mm.soft_empty_cache()
         if device.type == "cuda":
             torch.cuda.reset_peak_memory_stats(device)
         start = time.perf_counter()
-        check_handoff(device, "before_weights")
-        weights = stage.load(stage.where(refiner), stage.where(one_step_lora), device)
+        weights = stage.load(stage.where(refiner), stage.where(one_step_lora) if has_lora else "", device)
         ready = time.perf_counter()
         bar = comfy.utils.ProgressBar(stage.LAYERS)
 
-        def tick(_):
+        def on_progress(done, total):
             mm.throw_exception_if_processing_interrupted()
-            bar.update(1)
+            bar.update_absolute(done, total)
 
         try:
-            out = stage.refine(samples, texts, weights, width, height, seed, device, tick, noise)
+            out = stage.refine(
+                samples,
+                texts,
+                weights,
+                width,
+                height,
+                seed,
+                device,
+                noise=noise,
+                seconds_at_once=float(seconds_at_once),
+                picture_parts=int(picture_parts),
+                progress=on_progress,
+                say=lambda msg: print(msg, flush=True),
+                steps=steps,
+                guidance=guidance,
+                shift=shift,
+                negative=negative,
+            )
         finally:
             del weights
             mm.soft_empty_cache()
         shape = out["video_lat"].shape
         peak = torch.cuda.max_memory_allocated(device) / 2**30 if device.type == "cuda" else 0
-        print(f"[MAGI2-W4A8] Refiner: {width}x{height} at 25 fps, {shape[-3] * shape[-2] * shape[-1]:,} tokens in "
-              f"{time.perf_counter() - ready:.1f}s, after {ready - start:.1f}s of loading | peak VRAM {peak:.1f} GiB", flush=True)
+        print(
+            f"[MAGI2-W4A8] Refiner: {width}x{height} at {out['fps']:g} fps, {steps} step{'s' if steps > 1 else ''}, {shape[-3] * shape[-2] * shape[-1]:,} tokens in "
+            f"{time.perf_counter() - ready:.1f}s, after {ready - start:.1f}s of loading | peak VRAM {peak:.1f} GiB",
+            flush=True,
+        )
         return (out,)
 
 

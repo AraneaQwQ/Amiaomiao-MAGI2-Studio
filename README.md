@@ -30,7 +30,7 @@ python -m pip install -r custom_nodes/Amiaomiao-MAGI2-Studio/requirements.txt
 1. 重启 ComfyUI，将 examples 里的 Studio.json 拖到画布，先看左侧安装指南。可以只打开查看，无需提交任务。
 2. 按清单从[魔搭模型库](https://modelscope.cn/models/Alissonerdx/MAGI-2-ComfyUI)下载所需文件。普通 EntroPack 3.4b 主模型目录需有 41 个分片和 1 个索引。还需要文本编码器、分词器、视频 VAE、音频 VAE 和音频统计文件。只跑原片可暂缓下载精修模型。
 3. 重启后打开 Studio.json，添加一张参考图，确认主模型和 VAE。建议先用短边 352、3 秒、12.5 FPS、8 步，保持 DMD2 旁路。输出在 ComfyUI/output 下。
-4. 精修从 12.5 FPS 原片生成 25 FPS 视频。先测试短片，确认显存和内存余量后再增加时长。
+4. 精修推荐 12.5 → 25 FPS，25 → 50 FPS 属于非训练档。可选训练倍率、精确 2 倍、原尺寸补帧、适配 1440P 或 4K。分段和分块默认自动。精修步数为 0 时，单步 LoRA 用 1 步，选择 none 用 5 步并启用引导，耗时会增加。先测试短片，确认显存和内存余量后再增加时长。
 
 ## 恢复解码
 

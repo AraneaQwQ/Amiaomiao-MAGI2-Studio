@@ -13,6 +13,7 @@ export const labels={
  progressive_bpw:"渐进量化位宽",keep_in_ram:"保留内存缓存",entropack_compute:"专家计算精度",
  lora:"LoRA 文件",strength:"强度",lora_path_override:"自定义 LoRA 路径",skip_layers:"跳过的层",
  first_step:"起始步",last_step:"结束步",samples:"采样结果",positive:"正向条件",refiner:"精修模型",
+ enabled:"启用精修",seconds_at_once:"分段秒数（0 自动）",picture_parts:"画面分块（0 自动）",guidance:"引导强度",shift:"精修偏移",negative_prompt:"精修负面提示词",
  one_step_lora:"单步精修 LoRA",size:"放大方式",seed:"种子",noise:"重绘噪声",text:"精修提示词",
  control_after_generate:"生成后种子",latent_image:"画面参数",sampler:"外接采样器",sigmas:"噪声序列",
  ref_latents:"参考编码",report:"采样报告",steps:"步数",sampler_name:"采样算法",scheduler:"调度器",speed_mode:"速度模式",
@@ -37,7 +38,7 @@ export const tips={
  lora_path_override:"可指定模型目录外的 LoRA 文件路径。",skip_layers:"auto 按文件决定。DMD2 v3/v4 默认跳过 0、1、38、39 层。none 表示不跳过。",
  first_step:"从第几步开始应用 LoRA，步数从 1 开始。",last_step:"应用 LoRA 的最后一步，0 表示持续到采样结束。",
  noise:"控制精修重绘幅度。训练值为 220，调低更接近原片。",text:"原始描述符合精修训练方式。复用采样器条件可省去一次文本编码。",
- size:"训练倍率下 896 × 512 对应 1920 × 1088。精确 2 倍会将宽高各翻倍。",one_step_lora:"精修阶段使用的单步蒸馏 LoRA，与主采样加速 LoRA 分开。",
+ size:"训练倍率下 896 × 512 对应 1920 × 1088。精确 2 倍会将宽高各翻倍。",one_step_lora:"选择 none 可关闭精修 LoRA，自动改用 5 步，耗时更长。",
  seed:"随机种子。固定种子便于对照不同参数。",control_after_generate:"生成结束后如何更新下一次的种子。",
  speed_mode:"EntroPack 的 Balanced、Fast、Turbo 均按 Exact 执行。mHC Cache 为实验选项，仅适用于单条、关闭渐进尺寸且不使用 LoRA 的 EntroPack，需 Euler 或 UniPC2 BH2。",
  grow:"先以较小尺寸采样，再逐级放大。需 Euler 或 UniPC2 BH2、magi2_shifted 和 Wan2.2 VAE。",
@@ -49,6 +50,7 @@ const menu={
  "Zero SSD Streaming (Max RAM)":"尽量全驻内存（减少读盘）","Auto (Recommend Best)":"跟随主模型","Auto (Detect GPU)":"自动检测显卡",
  "8-12 GB (Ultra Low VRAM)":"8–12 GB（极低显存）","16 GB (Low VRAM)":"16 GB（低显存）","24 GB (Balanced)":"24 GB（均衡）","32 GB (Fast)":"32 GB（速度优先）",
  Manual:"手动",Auto:"自动",Off:"关闭",Default:"默认",fixed:"固定",increment:"递增",decrement:"递减",randomize:"随机",
+ "Same size (2x FPS only)":"原尺寸 · 仅帧率翻倍","2560 x 1440":"适配 1440P","3840 x 2160":"适配 4K",
  "Trained size (about 2.1x)":"训练倍率（约 2.1 倍）","Exactly 2x":"精确 2 倍","Plain prompt":"原始描述","Same as the Sampler":"复用采样器条件",
  "2 sizes":"两档尺寸","3 sizes":"三档尺寸",
  "BF16 (Exact)":"BF16 · 精度优先","INT8 (Fast)":"INT8 · 速度优先","Sol Sparse":"Sol 稀疏注意力",
@@ -68,6 +70,12 @@ function localize(n){
  for(const w of n.widgets||[]){
   if(labels[w.name])w.label=labels[w.name];
   if(tips[w.name])w.tooltip=tips[w.name];
+  if((n.comfyClass||n.type)==="MAGI2Refiner"){
+   const hint={enabled:"关闭时直接传递原片。",seconds_at_once:"0 自动。长片可指定每段秒数，实际切分会对齐并重叠。",picture_parts:"0 自动，1 强制整帧，2 及以上分块。",steps:"0 自动。有单步 LoRA 用 1 步，选择 none 用 5 步。",guidance:"0 自动，手动至少为 1。大于 1 每步计算两次。",shift:"0 自动，多步时使用，默认 5。",negative_prompt:"引导强度大于 1 时生效，留空使用上游默认词。"}[w.name];
+   if(hint)w.tooltip=hint;
+   if(w.name==="steps")w.label="精修步数（0 自动）";
+   if(w.name==="one_step_lora")w.options.getOptionLabel=x=>x==="none"?"不使用 LoRA · 多步":x;
+  }
   if(choices.has(w.name)&&w.type==="combo")w.options.getOptionLabel=zh;
   if(w.type==="toggle"&&labels[w.name])Object.assign(w.options,{on:"开启",off:"关闭"});
  }
